@@ -1,0 +1,256 @@
+using Clipber.Data;
+using Clipber.Services;
+using Clipber.ViewModels;
+using Clipber.Views;
+using Hardcodet.Wpf.TaskbarNotification;
+using Microsoft.Extensions.DependencyInjection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+namespace Clipber;
+
+public partial class App : Application
+{
+    // ── DI container ──────────────────────────────────────────────────────────
+    public static IServiceProvider Services { get; private set; } = null!;
+
+    // ── Tray icon ─────────────────────────────────────────────────────────────
+    private TaskbarIcon? _trayIcon;
+
+    // ── Services ──────────────────────────────────────────────────────────────
+    private ClipboardMonitor? _clipMonitor;
+    private HotkeyService? _hotkeyService;
+    private PopupOverlay? _popup;
+
+    // ── Retention timer ───────────────────────────────────────────────────────
+    private DispatcherTimer? _retentionTimer;
+
+    // ── Startup ───────────────────────────────────────────────────────────────
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        // Register services
+        var sc = new ServiceCollection();
+        sc.AddSingleton<AppDbContext>();
+        sc.AddSingleton<IStorageService, StorageService>();
+        sc.AddSingleton<PopupViewModel>();
+        sc.AddSingleton<SettingsViewModel>();
+        Services = sc.BuildServiceProvider();
+
+        // Ensure DB is created
+        var db = Services.GetRequiredService<AppDbContext>();
+        await db.Database.EnsureCreatedAsync();
+
+        // Load and apply theme
+        var storage = Services.GetRequiredService<IStorageService>();
+        var theme = await storage.GetSettingAsync("Theme") ?? "Light";
+        ApplyTheme(theme);
+
+        // Build tray icon
+        BuildTrayIcon();
+
+        // Start clipboard monitor
+        _clipMonitor = new ClipboardMonitor(Services.GetRequiredService<IStorageService>());
+        await _clipMonitor.StartAsync();
+
+        // Register global hotkey
+        _hotkeyService = new HotkeyService();
+        _hotkeyService.HotkeyPressed += OnHotkeyPressed;
+        var modifiers = uint.TryParse(await storage.GetSettingAsync("HotkeyModifiers"), out var m) ? m : (0x0008 | 0x0004);
+        var vk = uint.TryParse(await storage.GetSettingAsync("HotkeyKey"), out var k) ? k : 0x56;
+        _hotkeyService.Start(modifiers, vk);
+
+        // Retention enforcement every hour
+        _retentionTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
+        _retentionTimer.Tick += async (_, _) =>
+            await Services.GetRequiredService<IStorageService>().ApplyRetentionPolicyAsync();
+        _retentionTimer.Start();
+
+        // Apply on startup
+        await Services.GetRequiredService<IStorageService>().ApplyRetentionPolicyAsync();
+    }
+
+    // ── Tray icon ─────────────────────────────────────────────────────────────
+    private void BuildTrayIcon()
+    {
+        _trayIcon = new TaskbarIcon
+        {
+            IconSource = new System.Windows.Media.Imaging.BitmapImage(
+                new Uri("pack://application:,,,/Assets/tray-icon.ico")),
+            ToolTipText = "ClipboardVault — Press Win+Shift+V to open"
+        };
+
+        // Context menu
+        var menu = new ContextMenu();
+
+        var openItem = new MenuItem { Header = "📋  Open ClipboardVault" };
+        openItem.Click += (_, _) => ShowPopupAtCenter();
+
+        var settingsItem = new MenuItem { Header = "⚙  Settings" };
+        settingsItem.Click += (_, _) => { var w = new SettingsWindow(); w.Show(); };
+
+        var clearItem = new MenuItem { Header = "🗑  Clear History" };
+        clearItem.Click += async (_, _) =>
+        {
+            var r = MessageBox.Show("Clear all non-pinned history?", "ClipboardVault",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (r == MessageBoxResult.Yes)
+                await Services.GetRequiredService<IStorageService>().ClearAllAsync();
+        };
+
+        var exitItem = new MenuItem { Header = "✕  Exit" };
+        exitItem.Click += (_, _) => ExitApp();
+
+        menu.Items.Add(openItem);
+        menu.Items.Add(settingsItem);
+        menu.Items.Add(clearItem);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(exitItem);
+
+        _trayIcon.ContextMenu = menu;
+        _trayIcon.TrayLeftMouseUp += (_, _) => OnHotkeyPressed(this, EventArgs.Empty);
+    }
+
+    // ── Hotkey / popup ────────────────────────────────────────────────────────
+    private void OnHotkeyPressed(object? sender, EventArgs e)
+    {
+        // Ignore hotkey trigger when recording hotkey in SettingsWindow
+        bool isRecording = false;
+        foreach (Window window in Application.Current.Windows)
+        {
+            if (window is Views.SettingsWindow settingsWin)
+            {
+                if (settingsWin.HotkeyTextBox.IsFocused)
+                {
+                    isRecording = true;
+                    break;
+                }
+            }
+        }
+        if (isRecording) return;
+
+        Dispatcher.InvokeAsync(async () =>
+        {
+            if (_popup is null || !_popup.IsVisible)
+            {
+                _popup ??= new PopupOverlay(Services.GetRequiredService<PopupViewModel>());
+                await _popup.ShowAtCursorAsync();
+            }
+            else
+            {
+                _popup.Hide();
+            }
+        });
+    }
+
+    private void ShowPopupAtCenter()
+    {
+        Dispatcher.InvokeAsync(async () =>
+        {
+            _popup ??= new PopupOverlay(Services.GetRequiredService<PopupViewModel>());
+            _popup.Left = (SystemParameters.PrimaryScreenWidth - _popup.Width) / 2;
+            _popup.Top = SystemParameters.PrimaryScreenHeight * 0.3;
+            _popup.Show();
+            _popup.Activate();
+            await Services.GetRequiredService<PopupViewModel>().LoadEntriesAsync();
+        });
+    }
+
+    public void ReRegisterHotkey(uint modifiers, uint vk)
+    {
+        _hotkeyService?.ReRegister(modifiers, vk);
+    }
+
+    // ── Shutdown ──────────────────────────────────────────────────────────────
+    private void ExitApp()
+    {
+        _trayIcon?.Dispose();
+        _clipMonitor?.Dispose();
+        _hotkeyService?.Dispose();
+        _retentionTimer?.Stop();
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _trayIcon?.Dispose();
+        _clipMonitor?.Dispose();
+        _hotkeyService?.Dispose();
+        base.OnExit(e);
+    }
+
+    // ── Theme Management ──────────────────────────────────────────────────────
+    public static void ApplyTheme(string theme)
+    {
+        var isDark = theme != "Light";
+        
+        var bg = isDark ? "#202020" : "#F3F3F3";
+        var surface = isDark ? "#2D2D2D" : "#FFFFFF";
+        var border = isDark ? "#3F3F3F" : "#E5E5E5";
+        var textPrimary = isDark ? "#FFFFFF" : "#000000";
+        var textSecondary = isDark ? "#A0A0A0" : "#606060";
+        var filterActiveBg = isDark ? "#3F3F3F" : "#E5E5E5";
+        var filterActiveFg = isDark ? "#60CDFF" : "#0078D4";
+        var itemHover = isDark ? "#383838" : "#EAEAEA";
+        var itemSelected = isDark ? "#1F4A6E" : "#D2E5F4";
+        var headerBg = isDark ? "#1C1C1C" : "#EFEFEF";
+        var accent = isDark ? "#60CDFF" : "#0078D4";
+        var accentHover = isDark ? "#0078D4" : "#005A9E";
+        var danger = isDark ? "#F87171" : "#DC2626";
+        var pin = isDark ? "#FBBF24" : "#F59E0B";
+
+        var primBtnBg = isDark ? "#312E81" : "#E0E7FF";
+        var primBtnFg = isDark ? "#818CF8" : "#4F46E5";
+        var primBtnHover = isDark ? "#3730A3" : "#C7D2FE";
+        var dangerBtnBg = isDark ? "#450A0A" : "#FEE2E2";
+        var dangerBtnFg = isDark ? "#F87171" : "#DC2626";
+        var dangerBtnHover = isDark ? "#7F1D1D" : "#FCA5A5";
+
+        SetResourceColor("BgBrush", bg);
+        SetResourceColor("SurfaceBrush", surface);
+        SetResourceColor("BorderBrush", border);
+        SetResourceColor("TextPrimary", textPrimary);
+        SetResourceColor("TextSecondary", textSecondary);
+        SetResourceColor("FilterActiveBgBrush", filterActiveBg);
+        SetResourceColor("FilterActiveFgBrush", filterActiveFg);
+        SetResourceColor("ItemHoverBrush", itemHover);
+        SetResourceColor("ItemSelectedBrush", itemSelected);
+        SetResourceColor("HeaderBgBrush", headerBg);
+        SetResourceColor("AccentBrush", accent);
+        SetResourceColor("AccentHoverBrush", accentHover);
+        SetResourceColor("DangerBrush", danger);
+        SetResourceColor("PinBrush", pin);
+
+        SetResourceColor("PrimaryButtonBgBrush", primBtnBg);
+        SetResourceColor("PrimaryButtonFgBrush", primBtnFg);
+        SetResourceColor("PrimaryButtonHoverBgBrush", primBtnHover);
+        SetResourceColor("DangerButtonBgBrush", dangerBtnBg);
+        SetResourceColor("DangerButtonFgBrush", dangerBtnFg);
+        SetResourceColor("DangerButtonHoverBgBrush", dangerBtnHover);
+    }
+
+    private static void SetResourceColor(string key, string hexColor)
+    {
+        var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hexColor);
+        if (Application.Current.Resources.Contains(key))
+        {
+            if (Application.Current.Resources[key] is System.Windows.Media.SolidColorBrush brush)
+            {
+                if (brush.Color != color)
+                {
+                    Application.Current.Resources[key] = new System.Windows.Media.SolidColorBrush(color);
+                }
+            }
+            else
+            {
+                Application.Current.Resources[key] = new System.Windows.Media.SolidColorBrush(color);
+            }
+        }
+        else
+        {
+            Application.Current.Resources.Add(key, new System.Windows.Media.SolidColorBrush(color));
+        }
+    }
+}
