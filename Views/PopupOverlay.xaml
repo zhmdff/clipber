@@ -154,6 +154,7 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Grid.Column="0" Text="🔍" FontSize="16"
@@ -220,15 +221,21 @@
                         </ToggleButton.Style>
                     </ToggleButton>
 
-                    <!-- Settings -->
                     <Button Grid.Column="3"
+                            Style="{StaticResource IconBtn}"
+                            Content="🗂"
+                            ToolTip="Open Vault"
+                            Command="{Binding OpenVaultCommand}"/>
+
+                    <!-- Settings -->
+                    <Button Grid.Column="4"
                             Style="{StaticResource IconBtn}"
                             Content="⚙"
                             ToolTip="Settings"
                             Command="{Binding OpenSettingsCommand}"/>
 
                     <!-- Close -->
-                    <Button Grid.Column="4"
+                    <Button Grid.Column="5"
                             Style="{StaticResource IconBtn}"
                             Content="✕"
                             ToolTip="Close"

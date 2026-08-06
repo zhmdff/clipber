@@ -22,6 +22,7 @@ public partial class App : Application
     private ClipboardMonitor? _clipMonitor;
     private HotkeyService? _hotkeyService;
     private PopupOverlay? _popup;
+    private VaultWindow? _vault;
 
     // ── Retention timer ───────────────────────────────────────────────────────
     private DispatcherTimer? _retentionTimer;
@@ -35,8 +36,10 @@ public partial class App : Application
         var sc = new ServiceCollection();
         sc.AddSingleton<AppDbContext>();
         sc.AddSingleton<IStorageService, StorageService>();
+        sc.AddSingleton<ExportService>();
         sc.AddSingleton<PopupViewModel>();
         sc.AddSingleton<SettingsViewModel>();
+        sc.AddSingleton<VaultViewModel>();
         Services = sc.BuildServiceProvider();
 
         // Ensure DB is created
@@ -60,7 +63,10 @@ public partial class App : Application
         _hotkeyService.HotkeyPressed += OnHotkeyPressed;
         var modifiers = uint.TryParse(await storage.GetSettingAsync("HotkeyModifiers"), out var m) ? m : (0x0008 | 0x0004);
         var vk = uint.TryParse(await storage.GetSettingAsync("HotkeyKey"), out var k) ? k : 0x56;
-        _hotkeyService.Start(modifiers, vk);
+        var vaultMods = uint.TryParse(await storage.GetSettingAsync("VaultHotkeyModifiers"), out var vm) ? vm : (0x0008u | 0x0004u);
+        var vaultVk = uint.TryParse(await storage.GetSettingAsync("VaultHotkeyKey"), out var vkH) ? vkH : 0x48u;
+        _hotkeyService.Start(modifiers, vk, vaultMods, vaultVk);
+        _hotkeyService.VaultHotkeyPressed += (_, _) => Dispatcher.Invoke(ShowVault);
 
         // Retention enforcement every hour
         _retentionTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
@@ -88,6 +94,9 @@ public partial class App : Application
         var openItem = new MenuItem { Header = "📋  Open ClipboardVault" };
         openItem.Click += (_, _) => ShowPopupAtCenter();
 
+        var vaultItem = new MenuItem { Header = "🗂  Open Vault" };
+        vaultItem.Click += (_, _) => ShowVault();
+
         var settingsItem = new MenuItem { Header = "⚙  Settings" };
         settingsItem.Click += (_, _) => { var w = new SettingsWindow(); w.Show(); };
 
@@ -104,6 +113,7 @@ public partial class App : Application
         exitItem.Click += (_, _) => ExitApp();
 
         menu.Items.Add(openItem);
+        menu.Items.Insert(1, vaultItem);
         menu.Items.Add(settingsItem);
         menu.Items.Add(clearItem);
         menu.Items.Add(new Separator());
@@ -111,6 +121,32 @@ public partial class App : Application
 
         _trayIcon.ContextMenu = menu;
         _trayIcon.TrayLeftMouseUp += (_, _) => OnHotkeyPressed(this, EventArgs.Empty);
+    }
+
+    // ── Vault window ──────────────────────────────────────────────────────────
+    private void ShowVault()
+    {
+        if (_vault is { IsLoaded: true })
+        {
+            if (_vault.WindowState == WindowState.Minimized)
+                _vault.WindowState = WindowState.Normal;
+            _vault.Activate();
+            return;
+        }
+
+        var vm = Services.GetRequiredService<VaultViewModel>();
+        _vault = new VaultWindow(vm);
+        _vault.Closed += (_, _) => _vault = null;
+        _vault.Show();
+    }
+
+    private void ConfigurePopupViewModel(PopupViewModel popupVm)
+    {
+        popupVm.RequestOpenVault = () =>
+        {
+            _popup?.Hide();
+            ShowVault();
+        };
     }
 
     // ── Hotkey / popup ────────────────────────────────────────────────────────
@@ -135,7 +171,9 @@ public partial class App : Application
         {
             if (_popup is null || !_popup.IsVisible)
             {
-                _popup ??= new PopupOverlay(Services.GetRequiredService<PopupViewModel>());
+                var popupVm = Services.GetRequiredService<PopupViewModel>();
+                ConfigurePopupViewModel(popupVm);
+                _popup ??= new PopupOverlay(popupVm);
                 await _popup.ShowAtCursorAsync();
             }
             else
@@ -149,12 +187,14 @@ public partial class App : Application
     {
         Dispatcher.InvokeAsync(async () =>
         {
-            _popup ??= new PopupOverlay(Services.GetRequiredService<PopupViewModel>());
+            var popupVm = Services.GetRequiredService<PopupViewModel>();
+            ConfigurePopupViewModel(popupVm);
+            _popup ??= new PopupOverlay(popupVm);
             _popup.Left = (SystemParameters.PrimaryScreenWidth - _popup.Width) / 2;
             _popup.Top = SystemParameters.PrimaryScreenHeight * 0.3;
             _popup.Show();
             _popup.Activate();
-            await Services.GetRequiredService<PopupViewModel>().LoadEntriesAsync();
+            await popupVm.LoadEntriesAsync();
         });
     }
 
