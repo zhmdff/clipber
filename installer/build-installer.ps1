@@ -16,6 +16,11 @@ if (-not $versionNode) { throw "No <Version> element in Clipber.csproj" }
 $Version = $versionNode.Node.InnerText.Trim()
 if ([string]::IsNullOrWhiteSpace($Version)) { throw "Empty <Version> in Clipber.csproj" }
 
+if (Test-Path $PublishDir) {
+  Write-Host "Removing existing publish output: $PublishDir"
+  Remove-Item -Recurse -Force $PublishDir
+}
+
 Write-Host "Building Clipber $Version (self-contained win-x64)..."
 dotnet publish $Csproj `
   -c Release `

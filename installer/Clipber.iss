@@ -65,13 +65,24 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; \
 
 [Code]
 procedure CurPageChanged(CurPageID: Integer);
+var
+  CurrentDir, PerUserDefault, AllUsersDefault: String;
 begin
-  { Keep default dir in sync when user picks install mode on Privileges page }
+  { Sync default dir when mode changes, but keep a user-chosen custom path }
   if CurPageID = wpSelectDir then
   begin
+    CurrentDir := WizardForm.DirEdit.Text;
+    PerUserDefault := ExpandConstant('{localappdata}\Programs\{#MyAppName}');
+    AllUsersDefault := ExpandConstant('{autopf}\{#MyAppName}');
     if IsAdminInstallMode then
-      WizardForm.DirEdit.Text := ExpandConstant('{autopf}\{#MyAppName}')
+    begin
+      if (CurrentDir = '') or (CurrentDir = PerUserDefault) then
+        WizardForm.DirEdit.Text := AllUsersDefault;
+    end
     else
-      WizardForm.DirEdit.Text := ExpandConstant('{localappdata}\Programs\{#MyAppName}');
+    begin
+      if (CurrentDir = '') or (CurrentDir = AllUsersDefault) then
+        WizardForm.DirEdit.Text := PerUserDefault;
+    end;
   end;
 end;
