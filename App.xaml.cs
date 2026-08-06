@@ -66,7 +66,7 @@ public partial class App : Application
         var vaultMods = uint.TryParse(await storage.GetSettingAsync("VaultHotkeyModifiers"), out var vm) ? vm : (0x0008u | 0x0004u);
         var vaultVk = uint.TryParse(await storage.GetSettingAsync("VaultHotkeyKey"), out var vkH) ? vkH : 0x48u;
         _hotkeyService.Start(modifiers, vk, vaultMods, vaultVk);
-        _hotkeyService.VaultHotkeyPressed += (_, _) => Dispatcher.InvokeAsync(ShowVault);
+        _hotkeyService.VaultHotkeyPressed += (_, _) => Dispatcher.InvokeAsync(OnVaultHotkeyPressed);
 
         // Retention enforcement every hour
         _retentionTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
@@ -150,22 +150,26 @@ public partial class App : Application
     }
 
     // ── Hotkey / popup ────────────────────────────────────────────────────────
-    private void OnHotkeyPressed(object? sender, EventArgs e)
+    private static bool IsHotkeyRecordingInSettings()
     {
-        // Ignore hotkey trigger when recording hotkey in SettingsWindow
-        bool isRecording = false;
         foreach (Window window in Application.Current.Windows)
         {
-            if (window is Views.SettingsWindow settingsWin)
-            {
-                if (settingsWin.HotkeyTextBox.IsFocused)
-                {
-                    isRecording = true;
-                    break;
-                }
-            }
+            if (window is SettingsWindow settingsWin && settingsWin.HotkeyTextBox.IsFocused)
+                return true;
         }
-        if (isRecording) return;
+
+        return false;
+    }
+
+    private void OnVaultHotkeyPressed()
+    {
+        if (IsHotkeyRecordingInSettings()) return;
+        ShowVault();
+    }
+
+    private void OnHotkeyPressed(object? sender, EventArgs e)
+    {
+        if (IsHotkeyRecordingInSettings()) return;
 
         Dispatcher.InvokeAsync(async () =>
         {

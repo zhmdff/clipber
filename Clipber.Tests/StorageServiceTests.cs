@@ -100,4 +100,24 @@ public class StorageServiceTests : IDisposable
         var tags = await _storage.GetAllTagsAsync();
         Assert.Contains(tags, t => t.Name == "work");
     }
+
+    [Fact]
+    public async Task SearchAsync_pages_do_not_overlap()
+    {
+        var baseTime = DateTime.UtcNow;
+        _db.ClipEntries.AddRange(
+            new ClipEntry { TextContent = "page-a", Type = ClipType.Text, CopiedAt = baseTime.AddMinutes(-4), IsPinned = false },
+            new ClipEntry { TextContent = "page-b", Type = ClipType.Text, CopiedAt = baseTime.AddMinutes(-3), IsPinned = false },
+            new ClipEntry { TextContent = "page-c", Type = ClipType.Text, CopiedAt = baseTime.AddMinutes(-2), IsPinned = false },
+            new ClipEntry { TextContent = "page-d", Type = ClipType.Text, CopiedAt = baseTime.AddMinutes(-1), IsPinned = false }
+        );
+        await _db.SaveChangesAsync();
+
+        var page1 = await _storage.SearchAsync(new SearchQuery { Page = 1, PageSize = 2 });
+        var page2 = await _storage.SearchAsync(new SearchQuery { Page = 2, PageSize = 2 });
+
+        Assert.Equal(2, page1.Count);
+        Assert.Equal(2, page2.Count);
+        Assert.Empty(page1.Select(e => e.Id).Intersect(page2.Select(e => e.Id)));
+    }
 }

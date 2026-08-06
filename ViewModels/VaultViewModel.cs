@@ -9,6 +9,8 @@ namespace Clipber.ViewModels;
 
 public partial class VaultViewModel : ObservableObject
 {
+    public const string AllTagsLabel = "All tags";
+
     private readonly IStorageService _storage;
     private readonly ExportService _export;
     private CancellationTokenSource _searchCts = new();
@@ -46,9 +48,13 @@ public partial class VaultViewModel : ObservableObject
         UseRegex = RegexMode,
         FilterType = ActiveTypeFilter,
         PinnedOnly = PinnedOnly,
-        TagName = string.IsNullOrWhiteSpace(SelectedTag) ? null : SelectedTag,
+        TagName = string.IsNullOrWhiteSpace(SelectedTag) || SelectedTag == AllTagsLabel ? null : SelectedTag,
         From = FromDate?.ToUniversalTime(),
-        To = ToDate?.ToUniversalTime(),
+        To = ToDate.HasValue
+            ? DateTime.SpecifyKind(
+                ToDate.Value.Date.AddDays(1).AddMilliseconds(-1),
+                DateTimeKind.Local).ToUniversalTime()
+            : null,
         Page = page,
         PageSize = PageSize
     };
@@ -57,7 +63,19 @@ public partial class VaultViewModel : ObservableObject
     partial void OnRegexModeChanged(bool value) => ScheduleSearch();
     partial void OnActiveTypeFilterChanged(ClipType? value) => ScheduleSearch();
     partial void OnPinnedOnlyChanged(bool value) => ScheduleSearch();
-    partial void OnSelectedTagChanged(string? value) => ScheduleSearch();
+    partial void OnSelectedTagChanged(string? value)
+    {
+        if (value == AllTagsLabel)
+        {
+            if (SelectedTag is not null)
+                SelectedTag = null;
+            else
+                ScheduleSearch();
+            return;
+        }
+
+        ScheduleSearch();
+    }
     partial void OnFromDateChanged(DateTime? value) => ScheduleSearch();
     partial void OnToDateChanged(DateTime? value) => ScheduleSearch();
 
@@ -93,19 +111,24 @@ public partial class VaultViewModel : ObservableObject
         {
             _page = 1;
             var query = BuildQuery(1);
-            TotalCount = await _storage.CountAsync(query);
+            var count = await _storage.CountAsync(query);
             token.ThrowIfCancellationRequested();
 
             var results = await _storage.SearchAsync(query);
             token.ThrowIfCancellationRequested();
             if (generation != _loadGeneration) return;
 
+            TotalCount = count;
             Rows.Clear();
             foreach (var entry in results)
                 Rows.Add(new ClipRowViewModel(entry));
 
             CanLoadMore = Rows.Count < TotalCount;
             SelectedRow = Rows.FirstOrDefault();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
         finally
         {
@@ -135,6 +158,10 @@ public partial class VaultViewModel : ObservableObject
                 Rows.Add(new ClipRowViewModel(entry));
 
             CanLoadMore = Rows.Count < TotalCount;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
         finally
         {
@@ -221,7 +248,8 @@ public partial class VaultViewModel : ObservableObject
     {
         var tags = await _storage.GetAllTagsAsync();
         AvailableTags = new ObservableCollection<string>(
-            tags.Select(t => t.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+            new[] { AllTagsLabel }.Concat(
+                tags.Select(t => t.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase)));
     }
 
     [RelayCommand]
