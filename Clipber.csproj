@@ -33,4 +33,9 @@
     <Resource Include="Assets\tray-icon.ico" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Remove="Clipber.Tests/**" />
+    <None Remove="Clipber.Tests/**" />
+  </ItemGroup>
+
 </Project>

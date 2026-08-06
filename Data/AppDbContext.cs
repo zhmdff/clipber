@@ -5,6 +5,10 @@ namespace Clipber.Data;
 
 public class AppDbContext : DbContext
 {
+    public AppDbContext() { }
+
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
     public DbSet<ClipEntry> ClipEntries => Set<ClipEntry>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<ClipEntryTag> ClipEntryTags => Set<ClipEntryTag>();
@@ -12,11 +16,14 @@ public class AppDbContext : DbContext
 
     protected override void OnConfiguring(DbContextOptionsBuilder options)
     {
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var dir = Path.Combine(appData, "ClipboardVault");
-        Directory.CreateDirectory(dir);
-        var dbPath = Path.Combine(dir, "vault.db");
-        options.UseSqlite($"Data Source={dbPath}");
+        if (!options.IsConfigured)
+        {
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            var dir = Path.Combine(appData, "ClipboardVault");
+            Directory.CreateDirectory(dir);
+            var dbPath = Path.Combine(dir, "vault.db");
+            options.UseSqlite($"Data Source={dbPath}");
+        }
     }
 
     protected override void OnModelCreating(ModelBuilder model)

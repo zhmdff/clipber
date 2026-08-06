@@ -26,13 +26,9 @@ public class StorageService : IStorageService
 
     // ── Search ──────────────────────────────────────────────────────────────
 
-    public async Task<List<ClipEntry>> SearchAsync(SearchQuery q)
+    private IQueryable<ClipEntry> BuildFilteredQuery(SearchQuery q)
     {
-        IQueryable<ClipEntry> query = _db.ClipEntries
-            .Include(e => e.ClipEntryTags)
-                .ThenInclude(ct => ct.Tag)
-            .OrderByDescending(e => e.IsPinned)
-            .ThenByDescending(e => e.CopiedAt);
+        IQueryable<ClipEntry> query = _db.ClipEntries;
 
         if (q.FilterType.HasValue)
             query = query.Where(e => e.Type == q.FilterType.Value);
@@ -49,17 +45,44 @@ public class StorageService : IStorageService
         if (!string.IsNullOrEmpty(q.TagName))
             query = query.Where(e => e.ClipEntryTags.Any(ct => ct.Tag.Name == q.TagName));
 
-        // Plain text filter via EF
         if (!string.IsNullOrEmpty(q.Text) && !q.UseRegex)
             query = query.Where(e => e.TextContent != null && EF.Functions.Like(e.TextContent, $"%{q.Text}%"));
 
-        // Pagination
-        var skip = (q.Page - 1) * q.PageSize;
-        var results = await query.Skip(skip).Take(q.PageSize).ToListAsync();
+        return query;
+    }
 
-        // Regex applied client-side after EF fetch
+    public async Task<int> CountAsync(SearchQuery q)
+    {
+        var query = BuildFilteredQuery(q);
+
         if (!string.IsNullOrEmpty(q.Text) && q.UseRegex)
         {
+            var results = await query.ToListAsync();
+            try
+            {
+                var rx = new Regex(q.Text, RegexOptions.IgnoreCase);
+                return results.Count(e => e.TextContent != null && rx.IsMatch(e.TextContent));
+            }
+            catch (RegexParseException)
+            {
+                return results.Count;
+            }
+        }
+
+        return await query.CountAsync();
+    }
+
+    public async Task<List<ClipEntry>> SearchAsync(SearchQuery q)
+    {
+        var query = BuildFilteredQuery(q)
+            .Include(e => e.ClipEntryTags)
+                .ThenInclude(ct => ct.Tag)
+            .OrderByDescending(e => e.IsPinned)
+            .ThenByDescending(e => e.CopiedAt);
+
+        if (!string.IsNullOrEmpty(q.Text) && q.UseRegex)
+        {
+            var results = await query.ToListAsync();
             try
             {
                 var rx = new Regex(q.Text, RegexOptions.IgnoreCase);
@@ -69,9 +92,13 @@ public class StorageService : IStorageService
             {
                 // Invalid regex — return unfiltered
             }
+
+            var skip = (q.Page - 1) * q.PageSize;
+            return results.Skip(skip).Take(q.PageSize).ToList();
         }
 
-        return results;
+        var skipPage = (q.Page - 1) * q.PageSize;
+        return await query.Skip(skipPage).Take(q.PageSize).ToListAsync();
     }
 
     // ── Lookup by hash ──────────────────────────────────────────────────────
