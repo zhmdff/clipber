@@ -34,6 +34,8 @@ public partial class PopupViewModel : ObservableObject
     // ── Debounce ─────────────────────────────────────────────────────────────
     private CancellationTokenSource _searchCts = new();
 
+    public Action? RequestOpenVault { get; set; }
+
     // ── Constructor ───────────────────────────────────────────────────────────
     public PopupViewModel(IStorageService storage)
     {
@@ -88,19 +90,7 @@ public partial class PopupViewModel : ObservableObject
     {
         entry ??= SelectedEntry;
         if (entry is null) return;
-
-        if (entry.Type == ClipType.Image && entry.ImageData is not null)
-        {
-            using var ms = new System.IO.MemoryStream(entry.ImageData);
-            var img = System.Windows.Media.Imaging.BitmapFrame.Create(
-                ms, System.Windows.Media.Imaging.BitmapCreateOptions.None,
-                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
-            Clipboard.SetImage(img);
-        }
-        else if (entry.TextContent is not null)
-        {
-            Clipboard.SetText(entry.TextContent);
-        }
+        ClipboardWriteHelper.Copy(entry);
     }
 
     [RelayCommand]
@@ -150,6 +140,9 @@ public partial class PopupViewModel : ObservableObject
     {
         ActiveTypeFilter = type;
     }
+
+    [RelayCommand]
+    private void OpenVault() => RequestOpenVault?.Invoke();
 
     // ── Keyboard navigation ───────────────────────────────────────────────────
     public void SelectNext()
