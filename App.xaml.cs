@@ -66,7 +66,7 @@ public partial class App : Application
         var vaultMods = uint.TryParse(await storage.GetSettingAsync("VaultHotkeyModifiers"), out var vm) ? vm : (0x0008u | 0x0004u);
         var vaultVk = uint.TryParse(await storage.GetSettingAsync("VaultHotkeyKey"), out var vkH) ? vkH : 0x48u;
         _hotkeyService.Start(modifiers, vk, vaultMods, vaultVk);
-        _hotkeyService.VaultHotkeyPressed += (_, _) => Dispatcher.Invoke(ShowVault);
+        _hotkeyService.VaultHotkeyPressed += (_, _) => Dispatcher.InvokeAsync(ShowVault);
 
         // Retention enforcement every hour
         _retentionTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
