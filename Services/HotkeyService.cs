@@ -34,17 +34,26 @@ public class HotkeyService : IDisposable
     private LowLevelKeyboardProc? _proc;
     private IntPtr _hookId = IntPtr.Zero;
 
-    // Configured hotkey
+    // Configured hotkeys
     private uint _configuredModifiers;
     private uint _configuredKey;
+    private uint _vaultModifiers;
+    private uint _vaultKey;
 
     public event EventHandler? HotkeyPressed;
+    public event EventHandler? VaultHotkeyPressed;
 
     // ── Start ─────────────────────────────────────────────────────────────────
-    public void Start(uint modifiers = 0x0008 | 0x0004, uint vk = 0x56 /* V */)
+    public void Start(
+        uint modifiers = 0x0008 | 0x0004,
+        uint vk = 0x56 /* V */,
+        uint vaultModifiers = 0x0008 | 0x0004,
+        uint vaultVk = 0x48 /* H */)
     {
         _configuredModifiers = modifiers;
         _configuredKey = vk;
+        _vaultModifiers = vaultModifiers;
+        _vaultKey = vaultVk;
 
         _proc = HookCallback;
         using (var curProcess = System.Diagnostics.Process.GetCurrentProcess())
@@ -63,6 +72,12 @@ public class HotkeyService : IDisposable
         _configuredKey = vk;
     }
 
+    public void ReRegisterVault(uint modifiers, uint vk)
+    {
+        _vaultModifiers = modifiers;
+        _vaultKey = vk;
+    }
+
     // ── Hook Callback ────────────────────────────────────────────────────────
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
@@ -70,22 +85,32 @@ public class HotkeyService : IDisposable
         {
             int vkCode = Marshal.ReadInt32(lParam);
 
-            if (vkCode == _configuredKey)
+            if (ChordMatches(vkCode, _configuredKey, _configuredModifiers))
             {
-                bool altMatch = ((_configuredModifiers & 0x0001) != 0) == IsModifierDown(0x0001);
-                bool ctrlMatch = ((_configuredModifiers & 0x0002) != 0) == IsModifierDown(0x0002);
-                bool shiftMatch = ((_configuredModifiers & 0x0004) != 0) == IsModifierDown(0x0004);
-                bool winMatch = ((_configuredModifiers & 0x0008) != 0) == IsModifierDown(0x0008);
+                HotkeyPressed?.Invoke(this, EventArgs.Empty);
+                return (IntPtr)1;
+            }
 
-                if (altMatch && ctrlMatch && shiftMatch && winMatch)
-                {
-                    // Trigger the hotkey event
-                    HotkeyPressed?.Invoke(this, EventArgs.Empty);
-                    return (IntPtr)1; // Swallow the keypress
-                }
+            if (ChordMatches(vkCode, _vaultKey, _vaultModifiers))
+            {
+                VaultHotkeyPressed?.Invoke(this, EventArgs.Empty);
+                return (IntPtr)1;
             }
         }
         return CallNextHookEx(_hookId, nCode, wParam, lParam);
+    }
+
+    private static bool ChordMatches(int vkCode, uint key, uint modifiers)
+    {
+        if (vkCode != key)
+            return false;
+
+        bool altMatch = ((modifiers & 0x0001) != 0) == IsModifierDown(0x0001);
+        bool ctrlMatch = ((modifiers & 0x0002) != 0) == IsModifierDown(0x0002);
+        bool shiftMatch = ((modifiers & 0x0004) != 0) == IsModifierDown(0x0004);
+        bool winMatch = ((modifiers & 0x0008) != 0) == IsModifierDown(0x0008);
+
+        return altMatch && ctrlMatch && shiftMatch && winMatch;
     }
 
     private static bool IsModifierDown(uint modFlag)
