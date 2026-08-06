@@ -64,11 +64,6 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; \
     Flags: nowait postinstall skipifsilent; Tasks: launchafter
 
 [Code]
-function InitializeWizard: Boolean;
-begin
-  Result := True;
-end;
-
 procedure CurPageChanged(CurPageID: Integer);
 begin
   { Keep default dir in sync when user picks install mode on Privileges page }
