@@ -1,5 +1,7 @@
+using System.Linq;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using Clipber.ViewModels;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 
@@ -63,15 +65,42 @@ public partial class VaultWindow : Window
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Delete && _vm.DeleteSelectedCommand.CanExecute(null))
+        if (IsInEditableControl(e))
+            return;
+
+        if (e.Key == Key.Delete)
         {
-            _vm.DeleteSelectedCommand.Execute(null);
-            e.Handled = true;
+            if (!_vm.Rows.Any(r => r.IsSelected) && _vm.SelectedRow is not null)
+                _vm.SelectedRow.IsSelected = true;
+
+            if (_vm.DeleteSelectedCommand.CanExecute(null))
+            {
+                _vm.DeleteSelectedCommand.Execute(null);
+                e.Handled = true;
+            }
         }
         else if (e.Key == Key.Enter && _vm.CopyCommand.CanExecute(null))
         {
             _vm.CopyCommand.Execute(null);
             e.Handled = true;
         }
+    }
+
+    private static bool IsInEditableControl(KeyEventArgs e)
+    {
+        var dep = e.OriginalSource as DependencyObject ?? Keyboard.FocusedElement as DependencyObject;
+        while (dep is not null)
+        {
+            switch (dep)
+            {
+                case System.Windows.Controls.TextBox { IsReadOnly: false }:
+                case System.Windows.Controls.ComboBox:
+                case System.Windows.Controls.DatePicker:
+                case System.Windows.Controls.PasswordBox:
+                    return true;
+            }
+            dep = VisualTreeHelper.GetParent(dep);
+        }
+        return false;
     }
 }
