@@ -116,6 +116,15 @@ public class StorageService : IStorageService
         await _db.SaveChangesAsync();
     }
 
+    public async Task PinManyAsync(IEnumerable<int> ids, bool pinned)
+    {
+        var idList = ids.Distinct().ToList();
+        if (idList.Count == 0) return;
+        var entries = await _db.ClipEntries.Where(e => idList.Contains(e.Id)).ToListAsync();
+        foreach (var e in entries) e.IsPinned = pinned;
+        await _db.SaveChangesAsync();
+    }
+
     // ── Delete ──────────────────────────────────────────────────────────────
 
     public async Task DeleteAsync(int id)
@@ -123,6 +132,15 @@ public class StorageService : IStorageService
         var entry = await _db.ClipEntries.FindAsync(id);
         if (entry is null) return;
         _db.ClipEntries.Remove(entry);
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task DeleteManyAsync(IEnumerable<int> ids)
+    {
+        var idList = ids.Distinct().ToList();
+        if (idList.Count == 0) return;
+        var entries = await _db.ClipEntries.Where(e => idList.Contains(e.Id)).ToListAsync();
+        _db.ClipEntries.RemoveRange(entries);
         await _db.SaveChangesAsync();
     }
 
@@ -161,6 +179,19 @@ public class StorageService : IStorageService
         if (ct is null) return;
         _db.ClipEntryTags.Remove(ct);
         await _db.SaveChangesAsync();
+    }
+
+    public async Task<List<Tag>> GetAllTagsAsync()
+        => await _db.Tags.OrderBy(t => t.Name).ToListAsync();
+
+    public async Task<List<ClipEntry>> GetByIdsAsync(IEnumerable<int> ids)
+    {
+        var idList = ids.Distinct().ToList();
+        if (idList.Count == 0) return new();
+        return await _db.ClipEntries
+            .Include(e => e.ClipEntryTags).ThenInclude(ct => ct.Tag)
+            .Where(e => idList.Contains(e.Id))
+            .ToListAsync();
     }
 
     // ── Retention ───────────────────────────────────────────────────────────

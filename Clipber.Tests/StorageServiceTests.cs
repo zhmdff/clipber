@@ -63,4 +63,41 @@ public class StorageServiceTests : IDisposable
         var n = await _storage.CountAsync(new SearchQuery { Text = "hello" });
         Assert.Equal(1, n);
     }
+
+    [Fact]
+    public async Task DeleteManyAsync_removes_only_given_ids()
+    {
+        await SeedAsync();
+        var ids = await _db.ClipEntries.Select(e => e.Id).Take(2).ToListAsync();
+        await _storage.DeleteManyAsync(ids);
+        Assert.Equal(1, await _db.ClipEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task PinManyAsync_sets_pin_flag()
+    {
+        await SeedAsync();
+        var id = await _db.ClipEntries.Where(e => !e.IsPinned).Select(e => e.Id).FirstAsync();
+        await _storage.PinManyAsync(new[] { id }, true);
+        Assert.True((await _db.ClipEntries.FindAsync(id))!.IsPinned);
+    }
+
+    [Fact]
+    public async Task GetByIdsAsync_returns_requested_entries()
+    {
+        await SeedAsync();
+        var id = await _db.ClipEntries.Select(e => e.Id).FirstAsync();
+        var list = await _storage.GetByIdsAsync(new[] { id });
+        Assert.Single(list);
+        Assert.Equal(id, list[0].Id);
+    }
+
+    [Fact]
+    public async Task GetAllTagsAsync_returns_tags()
+    {
+        _db.Tags.Add(new Tag { Name = "work", Color = "#f00" });
+        await _db.SaveChangesAsync();
+        var tags = await _storage.GetAllTagsAsync();
+        Assert.Contains(tags, t => t.Name == "work");
+    }
 }
