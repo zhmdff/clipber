@@ -10,5 +10,14 @@ public partial class ClipRowViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSelected;
 
-    public ClipRowViewModel(ClipEntry entry) => Entry = entry;
+    [ObservableProperty]
+    private bool _isPinned;
+
+    public ClipRowViewModel(ClipEntry entry)
+    {
+        Entry = entry;
+        _isPinned = entry.IsPinned;
+    }
+
+    partial void OnIsPinnedChanged(bool value) => Entry.IsPinned = value;
 }

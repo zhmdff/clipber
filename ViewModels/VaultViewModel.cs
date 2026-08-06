@@ -12,6 +12,8 @@ public partial class VaultViewModel : ObservableObject
     private readonly IStorageService _storage;
     private readonly ExportService _export;
     private CancellationTokenSource _searchCts = new();
+    private CancellationTokenSource _loadCts = new();
+    private int _loadGeneration;
     private int _page = 1;
     private const int PageSize = 50;
 
@@ -59,10 +61,18 @@ public partial class VaultViewModel : ObservableObject
     partial void OnFromDateChanged(DateTime? value) => ScheduleSearch();
     partial void OnToDateChanged(DateTime? value) => ScheduleSearch();
 
+    private void CancelLoadOperations()
+    {
+        _loadCts.Cancel();
+        _loadCts = new CancellationTokenSource();
+        _loadGeneration++;
+    }
+
     private void ScheduleSearch()
     {
         _searchCts.Cancel();
         _searchCts = new CancellationTokenSource();
+        CancelLoadOperations();
         var token = _searchCts.Token;
 
         _ = Task.Delay(200, token).ContinueWith(async t =>
@@ -74,13 +84,21 @@ public partial class VaultViewModel : ObservableObject
 
     public async Task ReloadAsync()
     {
+        CancelLoadOperations();
+        var generation = _loadGeneration;
+        var token = _loadCts.Token;
+
         IsLoading = true;
         try
         {
             _page = 1;
             var query = BuildQuery(1);
             TotalCount = await _storage.CountAsync(query);
+            token.ThrowIfCancellationRequested();
+
             var results = await _storage.SearchAsync(query);
+            token.ThrowIfCancellationRequested();
+            if (generation != _loadGeneration) return;
 
             Rows.Clear();
             foreach (var entry in results)
@@ -91,7 +109,8 @@ public partial class VaultViewModel : ObservableObject
         }
         finally
         {
-            IsLoading = false;
+            if (generation == _loadGeneration)
+                IsLoading = false;
         }
     }
 
@@ -100,11 +119,18 @@ public partial class VaultViewModel : ObservableObject
     {
         if (!CanLoadMore || IsLoading) return;
 
+        var generation = _loadGeneration;
+        var token = _loadCts.Token;
+
         IsLoading = true;
         try
         {
-            _page++;
-            var results = await _storage.SearchAsync(BuildQuery(_page));
+            var nextPage = _page + 1;
+            var results = await _storage.SearchAsync(BuildQuery(nextPage));
+            token.ThrowIfCancellationRequested();
+            if (generation != _loadGeneration) return;
+
+            _page = nextPage;
             foreach (var entry in results)
                 Rows.Add(new ClipRowViewModel(entry));
 
@@ -112,7 +138,8 @@ public partial class VaultViewModel : ObservableObject
         }
         finally
         {
-            IsLoading = false;
+            if (generation == _loadGeneration)
+                IsLoading = false;
         }
     }
 
@@ -138,7 +165,7 @@ public partial class VaultViewModel : ObservableObject
         var ids = selected.Select(r => r.Entry.Id).ToList();
         await _storage.PinManyAsync(ids, pinned);
         foreach (var row in selected)
-            row.Entry.IsPinned = pinned;
+            row.IsPinned = pinned;
     }
 
     [RelayCommand]
