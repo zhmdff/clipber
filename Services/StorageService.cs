@@ -26,7 +26,7 @@ public class StorageService : IStorageService
 
     // ── Search ──────────────────────────────────────────────────────────────
 
-    private IQueryable<ClipEntry> BuildFilteredQuery(SearchQuery q)
+    private IQueryable<ClipEntry> BuildStructuralQuery(SearchQuery q)
     {
         IQueryable<ClipEntry> query = _db.ClipEntries;
 
@@ -45,10 +45,50 @@ public class StorageService : IStorageService
         if (!string.IsNullOrEmpty(q.TagName))
             query = query.Where(e => e.ClipEntryTags.Any(ct => ct.Tag.Name == q.TagName));
 
+        if (q.SourceApps is { Count: > 0 })
+        {
+            var apps = q.SourceApps.ToList();
+            query = query.Where(e => e.SourceApp != null && apps.Contains(e.SourceApp));
+        }
+
+        if (!string.IsNullOrWhiteSpace(q.SourceText))
+        {
+            var sourcePattern = $"%{q.SourceText.Trim()}%";
+            query = query.Where(e => e.SourceApp != null && EF.Functions.Like(e.SourceApp, sourcePattern));
+        }
+
+        return query;
+    }
+
+    private IQueryable<ClipEntry> BuildFilteredQuery(SearchQuery q)
+    {
+        var query = BuildStructuralQuery(q);
+
+        // Popup / legacy path: plain contains on text content only
         if (!string.IsNullOrEmpty(q.Text) && !q.UseRegex)
             query = query.Where(e => e.TextContent != null && EF.Functions.Like(e.TextContent, $"%{q.Text}%"));
 
         return query;
+    }
+
+    public async Task<List<ClipEntry>> QueryStructuralAsync(SearchQuery q)
+    {
+        return await BuildStructuralQuery(q)
+            .Include(e => e.ClipEntryTags)
+                .ThenInclude(ct => ct.Tag)
+            .OrderByDescending(e => e.IsPinned)
+            .ThenByDescending(e => e.CopiedAt)
+            .ToListAsync();
+    }
+
+    public async Task<List<string>> GetDistinctSourceAppsAsync()
+    {
+        return await _db.ClipEntries
+            .Where(e => e.SourceApp != null && e.SourceApp != "")
+            .Select(e => e.SourceApp!)
+            .Distinct()
+            .OrderBy(s => s)
+            .ToListAsync();
     }
 
     public async Task<int> CountAsync(SearchQuery q)

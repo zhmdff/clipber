@@ -3,7 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:Clipber.Converters"
         xmlns:models="clr-namespace:Clipber.Models"
-        Title="Clipber — Vault"
+        xmlns:vm="clr-namespace:Clipber.ViewModels"
+        xmlns:views="clr-namespace:Clipber.Views"
+        Title="Clipber - Vault"
         Width="960" Height="640"
         MinWidth="720" MinHeight="480"
         WindowStartupLocation="CenterScreen"
@@ -24,19 +26,19 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Padding" Value="10,5"/>
             <Setter Property="Margin" Value="0,0,4,0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                CornerRadius="12" Padding="{TemplateBinding Padding}">
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BorderBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ItemHoverBrush}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -55,7 +57,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Padding" Value="10,5"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FontSize" Value="12"/>
@@ -84,6 +86,111 @@
         <Style x:Key="DangerToolbarBtn" TargetType="Button" BasedOn="{StaticResource ToolbarBtn}">
             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
         </Style>
+
+        <Style x:Key="PagerBtn" TargetType="Button" BasedOn="{StaticResource ToolbarBtn}">
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="MinWidth" Value="32"/>
+        </Style>
+
+        <Style x:Key="SourceDropdownBtn" TargetType="ToggleButton">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter VerticalAlignment="Center"
+                                                  HorizontalAlignment="Left"
+                                                  TextElement.Foreground="{TemplateBinding Foreground}"/>
+                                <TextBlock Grid.Column="1" Text="▾" Margin="8,0,0,0"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ItemHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SelectedSourceChip" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <StackPanel Orientation="Horizontal">
+                                <ContentPresenter VerticalAlignment="Center"/>
+                                <TextBlock Text=" ×" Margin="4,0,0,0" Opacity="0.7" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate DataType="{x:Type vm:PageItem}">
+            <Grid>
+                <Button Content="{Binding Display}"
+                        Command="{Binding DataContext.GoToPageCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                        CommandParameter="{Binding PageNumber}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PagerBtn}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource PrimaryButtonBgBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonFgBrush}"/>
+                                    <Setter Property="BorderThickness" Value="0"/>
+                                    <Setter Property="IsEnabled" Value="False"/>
+                                    <Setter Property="Opacity" Value="1"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsEllipsis}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <TextBlock Text="…"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           HorizontalAlignment="Center"
+                           Margin="6,0"
+                           Foreground="{DynamicResource TextSecondary}"
+                           Visibility="{Binding IsEllipsis, Converter={StaticResource BoolVis}}"/>
+            </Grid>
+        </DataTemplate>
 
         <Style x:Key="VaultEntryItem" TargetType="ListBoxItem">
             <Setter Property="Background" Value="Transparent"/>
@@ -139,24 +246,80 @@
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
+
+        <Style x:Key="HeaderIconBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ItemHoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <DockPanel>
-        <!-- Header -->
-        <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBgBrush}" Padding="20,14">
+    <Grid>
+    <!-- Settings page -->
+    <DockPanel Visibility="{Binding ShowSettings, Converter={StaticResource BoolVis}}">
+        <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBgBrush}" Padding="12,12,20,12"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
             <StackPanel Orientation="Horizontal">
-                <TextBlock Text="🗄" FontSize="22" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                <StackPanel>
-                    <TextBlock Text="Vault" FontSize="18" FontWeight="SemiBold"
+                <Button Content="←"
+                        Style="{StaticResource HeaderIconBtn}"
+                        ToolTip="Back to Vault"
+                        Command="{Binding BackToVaultCommand}"
+                        Margin="0,0,8,0"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Settings" FontSize="17" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimary}"/>
-                    <TextBlock Text="Full clipboard history" FontSize="12"
+                    <TextBlock Text="Preferences" FontSize="12"
                                Foreground="{DynamicResource TextSecondary}"/>
                 </StackPanel>
             </StackPanel>
         </Border>
+        <views:SettingsView x:Name="SettingsPane"/>
+    </DockPanel>
+
+    <!-- Vault page -->
+    <DockPanel Visibility="{Binding ShowSettings, Converter={StaticResource InvBoolVis}}">
+        <!-- Header -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBgBrush}" Padding="20,12"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+            <Grid>
+                <StackPanel Orientation="Horizontal">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Vault" FontSize="17" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Clipboard history" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+                    </StackPanel>
+                </StackPanel>
+                <Button Content="⚙"
+                        Style="{StaticResource HeaderIconBtn}"
+                        ToolTip="Settings"
+                        Command="{Binding OpenSettingsCommand}"
+                        HorizontalAlignment="Right"/>
+            </Grid>
+        </Border>
 
         <!-- Filter bar -->
-        <Border DockPanel.Dock="Top" Padding="16,10" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+        <Border DockPanel.Dock="Top" Padding="16,12" Background="{DynamicResource MutedSurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
             <StackPanel>
                 <!-- Search row -->
                 <Grid Margin="0,0,0,8">
@@ -165,13 +328,12 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
                     <TextBox Grid.Column="0"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                             Margin="0,0,8,0">
+                             Margin="0,0,8,0"
+                             Padding="10,7">
                         <TextBox.Style>
                             <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                                 <Style.Triggers>
@@ -180,11 +342,11 @@
                                             <Setter.Value>
                                                 <VisualBrush Stretch="None" AlignmentX="Left">
                                                     <VisualBrush.Visual>
-                                                        <TextBlock Text="Search clips..."
+                                                        <TextBlock Text="Search content, source, tags…"
                                                                    Foreground="{DynamicResource TextSecondary}"
                                                                    Opacity="0.5"
                                                                    FontSize="13"
-                                                                   Margin="8,0,0,0"/>
+                                                                   Margin="10,0,0,0"/>
                                                     </VisualBrush.Visual>
                                                 </VisualBrush>
                                             </Setter.Value>
@@ -195,170 +357,328 @@
                         </TextBox.Style>
                     </TextBox>
 
-                    <ToggleButton Grid.Column="1"
-                                  IsChecked="{Binding RegexMode}"
-                                  Content=".*"
-                                  ToolTip="Regex mode"
-                                  Margin="0,0,8,0"
-                                  Padding="8,4"
-                                  FontSize="11"
-                                  FontFamily="Consolas"
-                                  Cursor="Hand"
-                                  Foreground="{DynamicResource TextSecondary}"
-                                  Background="{DynamicResource SurfaceBrush}"
-                                  BorderThickness="1"
-                                  BorderBrush="{DynamicResource BorderBrush}">
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                    <ComboBox Grid.Column="1"
+                              Width="118"
+                              Margin="0,0,8,0"
+                              ItemsSource="{Binding SearchModes}"
+                              SelectedItem="{Binding SearchMode}"
+                              ToolTip="Search mode"/>
+
+                    <CheckBox Grid.Column="2" Content="Aa"
+                              IsChecked="{Binding CaseSensitive}"
+                              ToolTip="Case sensitive"
+                              VerticalAlignment="Center"
+                              Margin="0,0,12,0"
+                              FontWeight="SemiBold"/>
+
+                    <CheckBox Grid.Column="3" Content="Pinned only"
+                              IsChecked="{Binding PinnedOnly}"
+                              VerticalAlignment="Center"/>
+                </Grid>
+
+                <!-- Source row: dropdown + free-text -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0" Margin="0,0,8,0">
+                        <ToggleButton x:Name="SourceDropdownToggle"
+                                      Content="{Binding SourceDropdownLabel}"
+                                      IsChecked="{Binding IsSourceDropdownOpen}"
+                                      Style="{StaticResource SourceDropdownBtn}"
+                                      ToolTip="Filter by source app"/>
+                        <Popup IsOpen="{Binding IsSourceDropdownOpen, Mode=TwoWay}"
+                               PlacementTarget="{Binding ElementName=SourceDropdownToggle}"
+                               Placement="Bottom"
+                               StaysOpen="False"
+                               AllowsTransparency="True"
+                               PopupAnimation="None">
+                            <Border Background="{DynamicResource SurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="8"
+                                    Width="260"
+                                    MaxHeight="320"
+                                    Margin="0,4,0,0">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.18" Color="#000000"/>
+                                </Border.Effect>
+                                <DockPanel>
+                                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right"
+                                                Content="Clear"
+                                                Style="{StaticResource FilterBtn}"
+                                                Command="{Binding ClearSourceFiltersCommand}"
+                                                Margin="4,0,0,0"
+                                                Padding="8,4"/>
+                                        <TextBox Text="{Binding SourceSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                                 Padding="8,6">
+                                            <TextBox.Style>
+                                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="Text" Value="">
+                                                            <Setter Property="Background">
+                                                                <Setter.Value>
+                                                                    <VisualBrush Stretch="None" AlignmentX="Left">
+                                                                        <VisualBrush.Visual>
+                                                                            <TextBlock Text="Search sources…"
+                                                                                       Foreground="{DynamicResource TextSecondary}"
+                                                                                       Opacity="0.5"
+                                                                                       FontSize="12"
+                                                                                       Margin="8,0,0,0"/>
+                                                                        </VisualBrush.Visual>
+                                                                    </VisualBrush>
+                                                                </Setter.Value>
+                                                            </Setter>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBox.Style>
+                                        </TextBox>
+                                    </DockPanel>
+
+                                    <ListBox ItemsSource="{Binding FilteredSourceChips}"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                             VirtualizingPanel.IsVirtualizing="True"
+                                             VirtualizingPanel.VirtualizationMode="Recycling"
+                                             MaxHeight="240">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <VirtualizingStackPanel/>
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="Padding" Value="0"/>
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Margin="0,1">
+                                                                <ContentPresenter/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ItemHoverBrush}"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Content="{Binding Name}"
+                                                          IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                                          Margin="6,4"
+                                                          Command="{Binding DataContext.ToggleSourceFilterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                          CommandParameter="{Binding Name}"/>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </DockPanel>
+                            </Border>
+                        </Popup>
+                    </Grid>
+
+                    <TextBox Grid.Column="1"
+                             Text="{Binding SourceFilterText, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Free-text filter on source app name"
+                             Padding="10,7">
+                        <TextBox.Style>
+                            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                                 <Style.Triggers>
-                                    <Trigger Property="IsChecked" Value="True">
-                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter Property="Background">
+                                            <Setter.Value>
+                                                <VisualBrush Stretch="None" AlignmentX="Left">
+                                                    <VisualBrush.Visual>
+                                                        <TextBlock Text="Source contains…"
+                                                                   Foreground="{DynamicResource TextSecondary}"
+                                                                   Opacity="0.5"
+                                                                   FontSize="12"
+                                                                   Margin="10,0,0,0"/>
+                                                    </VisualBrush.Visual>
+                                                </VisualBrush>
+                                            </Setter.Value>
+                                        </Setter>
                                     </Trigger>
                                 </Style.Triggers>
                             </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
+                        </TextBox.Style>
+                    </TextBox>
+                </Grid>
 
-                    <CheckBox Grid.Column="2" Content="📌 Pinned only"
-                              IsChecked="{Binding PinnedOnly}"
-                              VerticalAlignment="Center"
-                              Margin="0,0,12,0"/>
+                <!-- Selected source chips -->
+                <ItemsControl ItemsSource="{Binding SelectedSourceChips}"
+                              Margin="0,0,0,8"
+                              Visibility="{Binding HasSelectedSources, Converter={StaticResource BoolVis}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Content="{Binding Name}"
+                                    Style="{StaticResource SelectedSourceChip}"
+                                    Command="{Binding DataContext.ToggleSourceFilterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding Name}"
+                                    ToolTip="Remove source filter"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
-                    <ComboBox Grid.Column="3" Width="140" Margin="0,0,8,0"
+                <!-- Refine row: type + tag + dates -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Disabled" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="All"
+                                    Command="{Binding SetTypeFilterCommand}" CommandParameter="{x:Null}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Null}">
+                                                <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="URL" Command="{Binding SetTypeFilterCommand}"
+                                    CommandParameter="{x:Static models:ClipType.Url}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.Url}">
+                                                <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="Email" Command="{Binding SetTypeFilterCommand}"
+                                    CommandParameter="{x:Static models:ClipType.Email}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.Email}">
+                                                <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="Code" Command="{Binding SetTypeFilterCommand}"
+                                    CommandParameter="{x:Static models:ClipType.Code}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.Code}">
+                                                <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="Image" Command="{Binding SetTypeFilterCommand}"
+                                    CommandParameter="{x:Static models:ClipType.Image}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.Image}">
+                                                <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="File" Command="{Binding SetTypeFilterCommand}"
+                                    CommandParameter="{x:Static models:ClipType.FilePath}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.FilePath}">
+                                                <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="Text" Command="{Binding SetTypeFilterCommand}"
+                                    CommandParameter="{x:Static models:ClipType.Text}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.Text}">
+                                                <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <ComboBox Grid.Column="1" Width="130" Margin="0,0,8,0"
                               ItemsSource="{Binding AvailableTags}"
                               SelectedItem="{Binding SelectedTag}"
-                              ToolTip="Filter by tag">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
+                              ToolTip="Filter by tag"/>
 
-                    <DatePicker Grid.Column="4" Width="130" Margin="0,0,8,0"
+                    <DatePicker Grid.Column="2" Width="120" Margin="0,0,8,0"
                                 SelectedDate="{Binding FromDate}"
                                 ToolTip="From date"/>
 
-                    <DatePicker Grid.Column="5" Width="130"
+                    <DatePicker Grid.Column="3" Width="120"
                                 SelectedDate="{Binding ToDate}"
                                 ToolTip="To date"/>
                 </Grid>
-
-                <!-- Type filter chips -->
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="All"
-                                Command="{Binding SetTypeFilterCommand}" CommandParameter="{x:Null}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Null}">
-                                            <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="🔗 URL" Command="{Binding SetTypeFilterCommand}"
-                                CommandParameter="{x:Static models:ClipType.Url}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.Url}">
-                                            <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="✉️ Email" Command="{Binding SetTypeFilterCommand}"
-                                CommandParameter="{x:Static models:ClipType.Email}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.Email}">
-                                            <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="💻 Code" Command="{Binding SetTypeFilterCommand}"
-                                CommandParameter="{x:Static models:ClipType.Code}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.Code}">
-                                            <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="🖼️ Image" Command="{Binding SetTypeFilterCommand}"
-                                CommandParameter="{x:Static models:ClipType.Image}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.Image}">
-                                            <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="📁 File" Command="{Binding SetTypeFilterCommand}"
-                                CommandParameter="{x:Static models:ClipType.FilePath}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.FilePath}">
-                                            <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="📝 Text" Command="{Binding SetTypeFilterCommand}"
-                                CommandParameter="{x:Static models:ClipType.Text}">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource FilterBtn}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ActiveTypeFilter}" Value="{x:Static models:ClipType.Text}">
-                                            <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                    </StackPanel>
-                </ScrollViewer>
             </StackPanel>
         </Border>
 
         <!-- Toolbar -->
-        <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBgBrush}" Padding="16,8">
+        <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBgBrush}" Padding="16,8"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
             <Grid>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                    <Button Content="☑ Select all" Style="{StaticResource ToolbarBtn}"
+                    <Button Content="Copy" Style="{StaticResource ToolbarBtn}"
+                            Command="{Binding CopyCommand}"
+                            ToolTip="Copy selected clip (Enter)"/>
+                    <Button Content="Copy &amp; Paste" Style="{StaticResource ToolbarBtn}"
+                            Command="{Binding CopyAndPasteCommand}"
+                            ToolTip="Copy and paste into previous app (Ctrl+Enter)"/>
+                    <Button Content="Select all" Style="{StaticResource ToolbarBtn}"
                             Command="{Binding ToggleSelectAllCommand}"/>
-                    <Button Content="📌 Pin" Style="{StaticResource ToolbarBtn}"
+                    <Button Content="Pin" Style="{StaticResource ToolbarBtn}"
                             Command="{Binding PinSelectedCommand}"/>
-                    <Button Content="📌 Unpin" Style="{StaticResource ToolbarBtn}"
+                    <Button Content="Unpin" Style="{StaticResource ToolbarBtn}"
                             Command="{Binding UnpinSelectedCommand}"/>
-                    <Button Content="🗑 Delete" Style="{StaticResource DangerToolbarBtn}"
+                    <Button Content="Delete" Style="{StaticResource DangerToolbarBtn}"
                             Command="{Binding DeleteSelectedCommand}"/>
-                    <Button Content="📦 Export" Style="{StaticResource ToolbarBtn}"
+                    <Button Content="Export" Style="{StaticResource ToolbarBtn}"
                             Click="Export_Click"/>
-                    <Button Content="↻ Refresh" Style="{StaticResource ToolbarBtn}"
+                    <Button Content="Refresh" Style="{StaticResource ToolbarBtn}"
                             Click="Refresh_Click"/>
                 </StackPanel>
 
@@ -366,50 +686,31 @@
                     <TextBlock Text="Loading…" Foreground="{DynamicResource AccentBrush}"
                                FontSize="12" Margin="0,0,12,0"
                                Visibility="{Binding IsLoading, Converter={StaticResource BoolVis}}"/>
-                    <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondary}">
-                        <Run Text="Showing"/>
-                        <Run Text="{Binding Rows.Count, Mode=OneWay}"/>
-                        <Run Text="of"/>
-                        <Run Text="{Binding TotalCount, Mode=OneWay}"/>
-                    </TextBlock>
+                    <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondary}"
+                               Text="{Binding StatusText}"/>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- Load more -->
-        <Border DockPanel.Dock="Bottom" Padding="16,8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
-            <Button Content="Load more"
-                    HorizontalAlignment="Center"
-                    Padding="24,8"
-                    Cursor="Hand"
-                    Command="{Binding LoadMoreCommand}"
-                    IsEnabled="{Binding CanLoadMore}">
-                <Button.Style>
-                    <Style TargetType="Button">
-                        <Setter Property="Background" Value="{DynamicResource PrimaryButtonBgBrush}"/>
-                        <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonFgBrush}"/>
-                        <Setter Property="BorderThickness" Value="0"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="Button">
-                                    <Border Background="{TemplateBinding Background}"
-                                            CornerRadius="8" Padding="{TemplateBinding Padding}">
-                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Border>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                        <Style.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource PrimaryButtonHoverBgBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </Button.Style>
-            </Button>
+        <!-- Pagination -->
+        <Border DockPanel.Dock="Bottom" Padding="16,8"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                Visibility="{Binding ShowPager, Converter={StaticResource BoolVis}}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button Content="‹ Prev" Style="{StaticResource PagerBtn}"
+                        Command="{Binding PreviousPageCommand}"
+                        Margin="0,0,8,0"/>
+                <ItemsControl ItemsSource="{Binding PageItems}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <Button Content="Next ›" Style="{StaticResource PagerBtn}"
+                        Command="{Binding NextPageCommand}"
+                        Margin="8,0,0,0"/>
+            </StackPanel>
         </Border>
 
         <!-- Main body: list + preview -->
@@ -468,13 +769,35 @@
                                        Margin="0,0,0,4"
                                        Visibility="{Binding Entry.ImageData, Converter={StaticResource BoolVis}}"/>
 
-                                <TextBlock Text="{Binding Entry.TextContent}"
-                                           Foreground="{DynamicResource TextPrimary}"
-                                           FontSize="13"
-                                           MaxHeight="40"
-                                           TextWrapping="Wrap"
-                                           TextTrimming="CharacterEllipsis"
-                                           Visibility="{Binding Entry.TextContent, Converter={StaticResource BoolVis}}"/>
+                                <ItemsControl ItemsSource="{Binding PreviewSegments}"
+                                              MaxHeight="40"
+                                              Visibility="{Binding Entry.TextContent, Converter={StaticResource BoolVis}}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Text}"
+                                                       FontSize="13"
+                                                       TextWrapping="Wrap">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsMatch}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
+                                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
 
                                 <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                                     <TextBlock Text="{Binding Entry.SourceApp}"
@@ -592,13 +915,13 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <TextBlock Text="👁" FontSize="32" HorizontalAlignment="Center" Opacity="0.4"/>
                         <TextBlock Text="Select a clip to preview"
                                    Foreground="{DynamicResource TextSecondary}"
-                                   FontSize="13" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                                   FontSize="13" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Grid>
             </Border>
         </Grid>
     </DockPanel>
+    </Grid>
 </Window>

@@ -12,17 +12,27 @@ public partial class VaultViewModel : ObservableObject
     public const string AllTagsLabel = "All tags";
 
     private readonly IStorageService _storage;
+    private readonly IClipSearchService _search;
     private readonly ExportService _export;
     private CancellationTokenSource _searchCts = new();
     private CancellationTokenSource _loadCts = new();
     private int _loadGeneration;
-    private int _page = 1;
     private const int PageSize = 50;
 
     public ObservableCollection<ClipRowViewModel> Rows { get; } = new();
+    public ObservableCollection<SourceChipItem> SourceChips { get; } = new();
+    public ObservableCollection<SourceChipItem> FilteredSourceChips { get; } = new();
+    public ObservableCollection<SourceChipItem> SelectedSourceChips { get; } = new();
+    public Array SearchModes { get; } = Enum.GetValues(typeof(SearchMode));
 
     [ObservableProperty] private string _searchText = "";
-    [ObservableProperty] private bool _regexMode;
+    [ObservableProperty] private SearchMode _searchMode = SearchMode.Contains;
+    [ObservableProperty] private bool _caseSensitive;
+    [ObservableProperty] private string _sourceFilterText = "";
+    [ObservableProperty] private string _sourceSearchText = "";
+    [ObservableProperty] private bool _isSourceDropdownOpen;
+    [ObservableProperty] private string _sourceDropdownLabel = "All sources";
+    [ObservableProperty] private bool _hasSelectedSources;
     [ObservableProperty] private ClipType? _activeTypeFilter;
     [ObservableProperty] private bool _pinnedOnly;
     [ObservableProperty] private string? _selectedTag;
@@ -30,37 +40,63 @@ public partial class VaultViewModel : ObservableObject
     [ObservableProperty] private DateTime? _toDate;
     [ObservableProperty] private int _totalCount;
     [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] private bool _canLoadMore;
+    [ObservableProperty] private int _currentPage = 1;
+    [ObservableProperty] private int _totalPages;
+    [ObservableProperty] private bool _canGoPrevious;
+    [ObservableProperty] private bool _canGoNext;
+    [ObservableProperty] private bool _showPager;
+    [ObservableProperty] private string _statusText = "Showing 0 of 0";
+    [ObservableProperty] private ObservableCollection<PageItem> _pageItems = new();
     [ObservableProperty] private ClipRowViewModel? _selectedRow;
     [ObservableProperty] private ObservableCollection<string> _availableTags = new();
+    [ObservableProperty] private bool _showSettings;
+    [ObservableProperty] private bool _allSourcesSelected = true;
 
     public Func<string, string, bool>? Confirm { get; set; }
+    public Action? RequestCopyAndPaste { get; set; }
 
-    public VaultViewModel(IStorageService storage, ExportService export)
+    [RelayCommand]
+    private void OpenSettings() => ShowSettings = true;
+
+    [RelayCommand]
+    private void BackToVault() => ShowSettings = false;
+
+    public VaultViewModel(IStorageService storage, IClipSearchService search, ExportService export)
     {
         _storage = storage;
+        _search = search;
         _export = export;
     }
 
-    private SearchQuery BuildQuery(int page) => new()
+    private SearchQuery BuildQuery(int page)
     {
-        Text = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText,
-        UseRegex = RegexMode,
-        FilterType = ActiveTypeFilter,
-        PinnedOnly = PinnedOnly,
-        TagName = string.IsNullOrWhiteSpace(SelectedTag) || SelectedTag == AllTagsLabel ? null : SelectedTag,
-        From = FromDate?.ToUniversalTime(),
-        To = ToDate.HasValue
-            ? DateTime.SpecifyKind(
-                ToDate.Value.Date.AddDays(1).AddMilliseconds(-1),
-                DateTimeKind.Local).ToUniversalTime()
-            : null,
-        Page = page,
-        PageSize = PageSize
-    };
+        var selectedSources = SourceChips.Where(c => c.IsSelected).Select(c => c.Name).ToList();
+        return new SearchQuery
+        {
+            Text = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim(),
+            Mode = SearchMode,
+            CaseSensitive = CaseSensitive,
+            FilterType = ActiveTypeFilter,
+            PinnedOnly = PinnedOnly,
+            TagName = string.IsNullOrWhiteSpace(SelectedTag) || SelectedTag == AllTagsLabel ? null : SelectedTag,
+            From = FromDate?.ToUniversalTime(),
+            To = ToDate.HasValue
+                ? DateTime.SpecifyKind(
+                    ToDate.Value.Date.AddDays(1).AddMilliseconds(-1),
+                    DateTimeKind.Local).ToUniversalTime()
+                : null,
+            SourceApps = selectedSources.Count > 0 ? selectedSources : null,
+            SourceText = string.IsNullOrWhiteSpace(SourceFilterText) ? null : SourceFilterText.Trim(),
+            Page = page,
+            PageSize = PageSize
+        };
+    }
 
     partial void OnSearchTextChanged(string value) => ScheduleSearch();
-    partial void OnRegexModeChanged(bool value) => ScheduleSearch();
+    partial void OnSearchModeChanged(SearchMode value) => ScheduleSearch();
+    partial void OnCaseSensitiveChanged(bool value) => ScheduleSearch();
+    partial void OnSourceFilterTextChanged(string value) => ScheduleSearch();
+    partial void OnSourceSearchTextChanged(string value) => RebuildFilteredSources();
     partial void OnActiveTypeFilterChanged(ClipType? value) => ScheduleSearch();
     partial void OnPinnedOnlyChanged(bool value) => ScheduleSearch();
     partial void OnSelectedTagChanged(string? value)
@@ -109,21 +145,33 @@ public partial class VaultViewModel : ObservableObject
         IsLoading = true;
         try
         {
-            _page = 1;
             var query = BuildQuery(1);
-            var count = await _storage.CountAsync(query);
+            if (!_search.IsValidQuery(query, out var error))
+            {
+                if (generation != _loadGeneration) return;
+                TotalCount = 0;
+                CurrentPage = 1;
+                Rows.Clear();
+                StatusText = error ?? "Invalid search";
+                UpdatePagerState(keepStatus: true);
+                SelectedRow = null;
+                return;
+            }
+
+            var count = await _search.CountAsync(query);
             token.ThrowIfCancellationRequested();
 
-            var results = await _storage.SearchAsync(query);
+            var results = await _search.SearchAsync(query);
             token.ThrowIfCancellationRequested();
             if (generation != _loadGeneration) return;
 
             TotalCount = count;
+            CurrentPage = 1;
             Rows.Clear();
             foreach (var entry in results)
-                Rows.Add(new ClipRowViewModel(entry));
+                Rows.Add(CreateRow(entry, query));
 
-            CanLoadMore = Rows.Count < TotalCount;
+            UpdatePagerState();
             SelectedRow = Rows.FirstOrDefault();
         }
         catch (OperationCanceledException)
@@ -137,10 +185,9 @@ public partial class VaultViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private async Task LoadMoreAsync()
+    private async Task LoadPageAsync(int page)
     {
-        if (!CanLoadMore || IsLoading) return;
+        if (page < 1 || IsLoading) return;
 
         var generation = _loadGeneration;
         var token = _loadCts.Token;
@@ -148,16 +195,27 @@ public partial class VaultViewModel : ObservableObject
         IsLoading = true;
         try
         {
-            var nextPage = _page + 1;
-            var results = await _storage.SearchAsync(BuildQuery(nextPage));
+            var query = BuildQuery(page);
+            if (!_search.IsValidQuery(query, out var error))
+            {
+                if (generation != _loadGeneration) return;
+                Rows.Clear();
+                StatusText = error ?? "Invalid search";
+                UpdatePagerState(keepStatus: true);
+                return;
+            }
+
+            var results = await _search.SearchAsync(query);
             token.ThrowIfCancellationRequested();
             if (generation != _loadGeneration) return;
 
-            _page = nextPage;
+            CurrentPage = page;
+            Rows.Clear();
             foreach (var entry in results)
-                Rows.Add(new ClipRowViewModel(entry));
+                Rows.Add(CreateRow(entry, query));
 
-            CanLoadMore = Rows.Count < TotalCount;
+            UpdatePagerState();
+            SelectedRow = Rows.FirstOrDefault();
         }
         catch (OperationCanceledException)
         {
@@ -170,12 +228,131 @@ public partial class VaultViewModel : ObservableObject
         }
     }
 
+    private ClipRowViewModel CreateRow(ClipEntry entry, SearchQuery query)
+    {
+        var row = new ClipRowViewModel(entry);
+        row.ApplyHighlights(entry.TextContent, _search.FindMatches(entry.TextContent, query));
+        return row;
+    }
+
+    [RelayCommand]
+    private async Task GoToPage(object? parameter)
+    {
+        var page = parameter switch
+        {
+            int i => i,
+            long l => (int)l,
+            string s when int.TryParse(s, out var parsed) => parsed,
+            _ => 0
+        };
+        if (page < 1 || page > TotalPages || page == CurrentPage || IsLoading) return;
+        await LoadPageAsync(page);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanGoPrevious))]
+    private async Task PreviousPage() => await GoToPage(CurrentPage - 1);
+
+    [RelayCommand(CanExecute = nameof(CanGoNext))]
+    private async Task NextPage() => await GoToPage(CurrentPage + 1);
+
+    partial void OnCanGoPreviousChanged(bool value) => PreviousPageCommand.NotifyCanExecuteChanged();
+    partial void OnCanGoNextChanged(bool value) => NextPageCommand.NotifyCanExecuteChanged();
+
+    private void UpdatePagerState(bool keepStatus = false)
+    {
+        TotalPages = TotalCount <= 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
+        if (TotalPages > 0 && CurrentPage > TotalPages)
+            CurrentPage = TotalPages;
+        if (CurrentPage < 1)
+            CurrentPage = 1;
+
+        CanGoPrevious = CurrentPage > 1;
+        CanGoNext = CurrentPage < TotalPages;
+        ShowPager = TotalPages > 1;
+
+        if (!keepStatus)
+        {
+            if (TotalCount == 0)
+                StatusText = "Showing 0 of 0";
+            else if (Rows.Count == 0)
+                StatusText = $"Showing 0 of {TotalCount}";
+            else
+            {
+                var from = (CurrentPage - 1) * PageSize + 1;
+                var to = from + Rows.Count - 1;
+                StatusText = $"Showing {from}–{to} of {TotalCount}";
+            }
+        }
+
+        PageItems = new ObservableCollection<PageItem>(BuildPageItems(CurrentPage, TotalPages));
+    }
+
+    internal static IReadOnlyList<PageItem> BuildPageItems(int current, int total)
+    {
+        if (total <= 0)
+            return Array.Empty<PageItem>();
+
+        if (total <= 7)
+        {
+            return Enumerable.Range(1, total)
+                .Select(i => new PageItem { PageNumber = i, IsCurrent = i == current })
+                .ToList();
+        }
+
+        var items = new List<PageItem>
+        {
+            new() { PageNumber = 1, IsCurrent = current == 1 }
+        };
+
+        int start;
+        int end;
+        if (current <= 3)
+        {
+            start = 2;
+            end = 4;
+        }
+        else if (current >= total - 2)
+        {
+            start = total - 3;
+            end = total - 1;
+        }
+        else
+        {
+            start = current - 1;
+            end = current + 1;
+        }
+
+        if (start > 2)
+            items.Add(new PageItem());
+
+        for (var i = start; i <= end; i++)
+            items.Add(new PageItem { PageNumber = i, IsCurrent = i == current });
+
+        if (end < total - 1)
+            items.Add(new PageItem());
+
+        items.Add(new PageItem { PageNumber = total, IsCurrent = current == total });
+        return items;
+    }
+
+    private ClipEntry? GetCopyTarget()
+        => Rows.FirstOrDefault(r => r.IsSelected)?.Entry ?? SelectedRow?.Entry;
+
     [RelayCommand]
     private void Copy()
     {
-        var entry = Rows.FirstOrDefault(r => r.IsSelected)?.Entry ?? SelectedRow?.Entry;
+        var entry = GetCopyTarget();
         if (entry is null) return;
         ClipboardWriteHelper.Copy(entry);
+    }
+
+    [RelayCommand]
+    private void CopyAndPaste()
+    {
+        var entry = GetCopyTarget();
+        if (entry is null) return;
+        ClipboardWriteHelper.Copy(entry);
+        RequestCopyAndPaste?.Invoke();
     }
 
     [RelayCommand]
@@ -214,8 +391,11 @@ public partial class VaultViewModel : ObservableObject
         foreach (var row in selected)
             Rows.Remove(row);
 
-        TotalCount -= selected.Count;
-        CanLoadMore = Rows.Count < TotalCount;
+        TotalCount = Math.Max(0, TotalCount - selected.Count);
+        UpdatePagerState();
+
+        if (Rows.Count == 0 && TotalCount > 0)
+            await LoadPageAsync(CurrentPage);
     }
 
     public async Task ExportAsync(string zipPath)
@@ -233,7 +413,7 @@ public partial class VaultViewModel : ObservableObject
             var page = 1;
             while (true)
             {
-                var batch = await _storage.SearchAsync(BuildQuery(page));
+                var batch = await _search.SearchAsync(BuildQuery(page));
                 if (batch.Count == 0) break;
                 entries.AddRange(batch);
                 if (batch.Count < PageSize) break;
@@ -252,6 +432,19 @@ public partial class VaultViewModel : ObservableObject
                 tags.Select(t => t.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase)));
     }
 
+    public async Task RefreshSourcesAsync()
+    {
+        var selected = SourceChips.Where(c => c.IsSelected).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var sources = await _storage.GetDistinctSourceAppsAsync();
+
+        SourceChips.Clear();
+        foreach (var source in sources)
+            SourceChips.Add(new SourceChipItem(source, selected.Contains(source)));
+
+        RebuildFilteredSources();
+        SyncSourceSelectionState();
+    }
+
     [RelayCommand]
     private void ToggleSelectAll()
     {
@@ -265,5 +458,72 @@ public partial class VaultViewModel : ObservableObject
     private void SetTypeFilter(ClipType? type)
     {
         ActiveTypeFilter = type;
+    }
+
+    [RelayCommand]
+    private void ToggleSourceDropdown()
+    {
+        IsSourceDropdownOpen = !IsSourceDropdownOpen;
+        if (IsSourceDropdownOpen)
+            SourceSearchText = "";
+    }
+
+    [RelayCommand]
+    private void CloseSourceDropdown() => IsSourceDropdownOpen = false;
+
+    [RelayCommand]
+    private void ClearSourceFilters()
+    {
+        foreach (var chip in SourceChips)
+            chip.IsSelected = false;
+        SyncSourceSelectionState();
+        ScheduleSearch();
+    }
+
+    [RelayCommand]
+    private void ToggleSourceFilter(string? source)
+    {
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            ClearSourceFilters();
+            return;
+        }
+
+        var chip = SourceChips.FirstOrDefault(c => c.Name == source);
+        if (chip is null) return;
+
+        chip.IsSelected = !chip.IsSelected;
+        SyncSourceSelectionState();
+        ScheduleSearch();
+    }
+
+    private void RebuildFilteredSources()
+    {
+        FilteredSourceChips.Clear();
+        IEnumerable<SourceChipItem> query = SourceChips;
+        if (!string.IsNullOrWhiteSpace(SourceSearchText))
+        {
+            var term = SourceSearchText.Trim();
+            query = query.Where(c => c.Name.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        foreach (var chip in query)
+            FilteredSourceChips.Add(chip);
+    }
+
+    private void SyncSourceSelectionState()
+    {
+        SelectedSourceChips.Clear();
+        foreach (var chip in SourceChips.Where(c => c.IsSelected))
+            SelectedSourceChips.Add(chip);
+
+        HasSelectedSources = SelectedSourceChips.Count > 0;
+        AllSourcesSelected = !HasSelectedSources;
+        SourceDropdownLabel = SelectedSourceChips.Count switch
+        {
+            0 => "All sources",
+            1 => SelectedSourceChips[0].Name,
+            _ => $"{SelectedSourceChips.Count} sources"
+        };
     }
 }

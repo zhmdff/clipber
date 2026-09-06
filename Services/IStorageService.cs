@@ -7,6 +7,8 @@ public interface IStorageService
     Task SaveAsync(ClipEntry entry);
     Task<List<ClipEntry>> SearchAsync(SearchQuery query);
     Task<int> CountAsync(SearchQuery query);
+    Task<List<ClipEntry>> QueryStructuralAsync(SearchQuery query);
+    Task<List<string>> GetDistinctSourceAppsAsync();
     Task<ClipEntry?> GetByHashAsync(string hash);
     Task PinAsync(int id, bool pinned);
     Task PinManyAsync(IEnumerable<int> ids, bool pinned);

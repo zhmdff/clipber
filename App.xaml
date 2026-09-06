@@ -8,27 +8,28 @@
         <!-- Global font -->
         <FontFamily x:Key="AppFont">Segoe UI</FontFamily>
 
-        <!-- Global Theme Brushes (Default to Light Theme) -->
-        <SolidColorBrush x:Key="BgBrush"          Color="#F3F3F3"/>
+        <!-- Global Theme Brushes — Quiet utility (Light default) -->
+        <SolidColorBrush x:Key="BgBrush"          Color="#F5F5F4"/>
         <SolidColorBrush x:Key="SurfaceBrush"     Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="BorderBrush"      Color="#E5E5E5"/>
-        <SolidColorBrush x:Key="AccentBrush"      Color="#0078D4"/>
-        <SolidColorBrush x:Key="AccentHoverBrush" Color="#005A9E"/>
-        <SolidColorBrush x:Key="TextPrimary"      Color="#000000"/>
-        <SolidColorBrush x:Key="TextSecondary"    Color="#606060"/>
-        <SolidColorBrush x:Key="PinBrush"         Color="#F59E0B"/>
+        <SolidColorBrush x:Key="BorderBrush"      Color="#E4E4E7"/>
+        <SolidColorBrush x:Key="AccentBrush"      Color="#0F766E"/>
+        <SolidColorBrush x:Key="AccentHoverBrush" Color="#0D9488"/>
+        <SolidColorBrush x:Key="TextPrimary"      Color="#18181B"/>
+        <SolidColorBrush x:Key="TextSecondary"    Color="#71717A"/>
+        <SolidColorBrush x:Key="PinBrush"         Color="#CA8A04"/>
         <SolidColorBrush x:Key="DangerBrush"      Color="#DC2626"/>
-        <SolidColorBrush x:Key="FilterActiveBgBrush" Color="#E5E5E5"/>
-        <SolidColorBrush x:Key="FilterActiveFgBrush" Color="#0078D4"/>
-        <SolidColorBrush x:Key="ItemHoverBrush"   Color="#EAEAEA"/>
-        <SolidColorBrush x:Key="ItemSelectedBrush" Color="#D2E5F4"/>
-        <SolidColorBrush x:Key="HeaderBgBrush"    Color="#EFEFEF"/>
-        <SolidColorBrush x:Key="PrimaryButtonBgBrush" Color="#E0E7FF"/>
-        <SolidColorBrush x:Key="PrimaryButtonFgBrush" Color="#4F46E5"/>
-        <SolidColorBrush x:Key="PrimaryButtonHoverBgBrush" Color="#C7D2FE"/>
-        <SolidColorBrush x:Key="DangerButtonBgBrush" Color="#FEE2E2"/>
+        <SolidColorBrush x:Key="FilterActiveBgBrush" Color="#CCFBF1"/>
+        <SolidColorBrush x:Key="FilterActiveFgBrush" Color="#0F766E"/>
+        <SolidColorBrush x:Key="ItemHoverBrush"   Color="#F4F4F5"/>
+        <SolidColorBrush x:Key="ItemSelectedBrush" Color="#E2E8F0"/>
+        <SolidColorBrush x:Key="HeaderBgBrush"    Color="#FAFAF9"/>
+        <SolidColorBrush x:Key="PrimaryButtonBgBrush" Color="#F4F4F5"/>
+        <SolidColorBrush x:Key="PrimaryButtonFgBrush" Color="#18181B"/>
+        <SolidColorBrush x:Key="PrimaryButtonHoverBgBrush" Color="#E4E4E7"/>
+        <SolidColorBrush x:Key="DangerButtonBgBrush" Color="#FEF2F2"/>
         <SolidColorBrush x:Key="DangerButtonFgBrush" Color="#DC2626"/>
-        <SolidColorBrush x:Key="DangerButtonHoverBgBrush" Color="#FCA5A5"/>
+        <SolidColorBrush x:Key="DangerButtonHoverBgBrush" Color="#FECACA"/>
+        <SolidColorBrush x:Key="MutedSurfaceBrush" Color="#FAFAF9"/>
     </Application.Resources>
 
 </Application>

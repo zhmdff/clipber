@@ -2,6 +2,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using Clipber.Services;
 using Clipber.ViewModels;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 
@@ -18,11 +19,26 @@ public partial class VaultWindow : Window
         DataContext = _vm;
         _vm.Confirm = (title, msg) =>
             MessageBox.Show(msg, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        _vm.RequestCopyAndPaste = PerformCopyAndPaste;
         Loaded += async (_, _) =>
         {
             await _vm.RefreshTagsAsync();
+            await _vm.RefreshSourcesAsync();
             await _vm.ReloadAsync();
         };
+    }
+
+    public bool IsHotkeyTextBoxFocused => SettingsPane.IsHotkeyTextBoxFocused;
+
+    private void PerformCopyAndPaste()
+    {
+        // Minimize so the previously focused app receives Ctrl+V
+        WindowState = WindowState.Minimized;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(150);
+            await Dispatcher.InvokeAsync(PasteSimulator.Paste);
+        });
     }
 
     private async void Export_Click(object sender, RoutedEventArgs e)
@@ -47,6 +63,7 @@ public partial class VaultWindow : Window
     private async void Refresh_Click(object sender, RoutedEventArgs e)
     {
         await _vm.RefreshTagsAsync();
+        await _vm.RefreshSourcesAsync();
         await _vm.ReloadAsync();
     }
 
@@ -76,6 +93,14 @@ public partial class VaultWindow : Window
             if (_vm.DeleteSelectedCommand.CanExecute(null))
             {
                 _vm.DeleteSelectedCommand.Execute(null);
+                e.Handled = true;
+            }
+        }
+        else if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            if (_vm.CopyAndPasteCommand.CanExecute(null))
+            {
+                _vm.CopyAndPasteCommand.Execute(null);
                 e.Handled = true;
             }
         }

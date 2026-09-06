@@ -2,4 +2,9 @@ bin/
 obj/
 publish/
 dist/
+docs/
+.superpowers/
 .worktrees/
+.vs/
+*.user
+*.suo

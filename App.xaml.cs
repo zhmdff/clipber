@@ -36,6 +36,7 @@ public partial class App : Application
         var sc = new ServiceCollection();
         sc.AddSingleton<AppDbContext>();
         sc.AddSingleton<IStorageService, StorageService>();
+        sc.AddSingleton<IClipSearchService, ClipSearchService>();
         sc.AddSingleton<ExportService>();
         sc.AddSingleton<PopupViewModel>();
         sc.AddSingleton<SettingsViewModel>();
@@ -98,7 +99,7 @@ public partial class App : Application
         vaultItem.Click += (_, _) => ShowVault();
 
         var settingsItem = new MenuItem { Header = "⚙  Settings" };
-        settingsItem.Click += (_, _) => { var w = new SettingsWindow(); w.Show(); };
+        settingsItem.Click += (_, _) => ShowVault(openSettings: true);
 
         var clearItem = new MenuItem { Header = "🗑  Clear History" };
         clearItem.Click += async (_, _) =>
@@ -124,8 +125,11 @@ public partial class App : Application
     }
 
     // ── Vault window ──────────────────────────────────────────────────────────
-    private void ShowVault()
+    private void ShowVault(bool openSettings = false)
     {
+        var vm = Services.GetRequiredService<VaultViewModel>();
+        vm.ShowSettings = openSettings;
+
         if (_vault is { IsLoaded: true })
         {
             if (_vault.WindowState == WindowState.Minimized)
@@ -134,7 +138,6 @@ public partial class App : Application
             return;
         }
 
-        var vm = Services.GetRequiredService<VaultViewModel>();
         _vault = new VaultWindow(vm);
         _vault.Closed += (_, _) => _vault = null;
         _vault.Show();
@@ -147,6 +150,11 @@ public partial class App : Application
             _popup?.Hide();
             ShowVault();
         };
+        popupVm.RequestOpenSettings = () =>
+        {
+            _popup?.Hide();
+            ShowVault(openSettings: true);
+        };
     }
 
     // ── Hotkey / popup ────────────────────────────────────────────────────────
@@ -154,7 +162,7 @@ public partial class App : Application
     {
         foreach (Window window in Application.Current.Windows)
         {
-            if (window is SettingsWindow settingsWin && settingsWin.HotkeyTextBox.IsFocused)
+            if (window is VaultWindow vault && vault.IsHotkeyTextBoxFocused)
                 return true;
         }
 
@@ -230,27 +238,28 @@ public partial class App : Application
     {
         var isDark = theme != "Light";
         
-        var bg = isDark ? "#202020" : "#F3F3F3";
-        var surface = isDark ? "#2D2D2D" : "#FFFFFF";
-        var border = isDark ? "#3F3F3F" : "#E5E5E5";
-        var textPrimary = isDark ? "#FFFFFF" : "#000000";
-        var textSecondary = isDark ? "#A0A0A0" : "#606060";
-        var filterActiveBg = isDark ? "#3F3F3F" : "#E5E5E5";
-        var filterActiveFg = isDark ? "#60CDFF" : "#0078D4";
-        var itemHover = isDark ? "#383838" : "#EAEAEA";
-        var itemSelected = isDark ? "#1F4A6E" : "#D2E5F4";
-        var headerBg = isDark ? "#1C1C1C" : "#EFEFEF";
-        var accent = isDark ? "#60CDFF" : "#0078D4";
-        var accentHover = isDark ? "#0078D4" : "#005A9E";
+        var bg = isDark ? "#18181B" : "#F5F5F4";
+        var surface = isDark ? "#27272A" : "#FFFFFF";
+        var border = isDark ? "#3F3F46" : "#E4E4E7";
+        var textPrimary = isDark ? "#FAFAFA" : "#18181B";
+        var textSecondary = isDark ? "#A1A1AA" : "#71717A";
+        var filterActiveBg = isDark ? "#134E4A" : "#CCFBF1";
+        var filterActiveFg = isDark ? "#5EEAD4" : "#0F766E";
+        var itemHover = isDark ? "#3F3F46" : "#F4F4F5";
+        var itemSelected = isDark ? "#3F3F46" : "#E2E8F0";
+        var headerBg = isDark ? "#09090B" : "#FAFAF9";
+        var accent = isDark ? "#2DD4BF" : "#0F766E";
+        var accentHover = isDark ? "#5EEAD4" : "#0D9488";
         var danger = isDark ? "#F87171" : "#DC2626";
-        var pin = isDark ? "#FBBF24" : "#F59E0B";
+        var pin = isDark ? "#EAB308" : "#CA8A04";
+        var mutedSurface = isDark ? "#1C1C1F" : "#FAFAF9";
 
-        var primBtnBg = isDark ? "#312E81" : "#E0E7FF";
-        var primBtnFg = isDark ? "#818CF8" : "#4F46E5";
-        var primBtnHover = isDark ? "#3730A3" : "#C7D2FE";
-        var dangerBtnBg = isDark ? "#450A0A" : "#FEE2E2";
+        var primBtnBg = isDark ? "#3F3F46" : "#F4F4F5";
+        var primBtnFg = isDark ? "#FAFAFA" : "#18181B";
+        var primBtnHover = isDark ? "#52525B" : "#E4E4E7";
+        var dangerBtnBg = isDark ? "#450A0A" : "#FEF2F2";
         var dangerBtnFg = isDark ? "#F87171" : "#DC2626";
-        var dangerBtnHover = isDark ? "#7F1D1D" : "#FCA5A5";
+        var dangerBtnHover = isDark ? "#7F1D1D" : "#FECACA";
 
         SetResourceColor("BgBrush", bg);
         SetResourceColor("SurfaceBrush", surface);
@@ -266,6 +275,7 @@ public partial class App : Application
         SetResourceColor("AccentHoverBrush", accentHover);
         SetResourceColor("DangerBrush", danger);
         SetResourceColor("PinBrush", pin);
+        SetResourceColor("MutedSurfaceBrush", mutedSurface);
 
         SetResourceColor("PrimaryButtonBgBrush", primBtnBg);
         SetResourceColor("PrimaryButtonFgBrush", primBtnFg);

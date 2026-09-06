@@ -33,19 +33,19 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Padding" Value="10,5"/>
             <Setter Property="Margin" Value="0,0,4,0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                CornerRadius="12" Padding="{TemplateBinding Padding}">
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BorderBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ItemHoverBrush}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -118,15 +118,15 @@
         </Style>
     </Window.Resources>
 
-    <!-- Main container with drop shadow -->
-    <Border CornerRadius="16" ClipToBounds="True">
+    <!-- Main container -->
+    <Border CornerRadius="12" ClipToBounds="True">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="32" ShadowDepth="8" Opacity="0.6" Color="#000000"/>
+            <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.28" Color="#000000"/>
         </Border.Effect>
         <Border Background="{DynamicResource BgBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1"
-                CornerRadius="16">
+                CornerRadius="12">
 
             <Grid>
                 <Grid.RowDefinitions>
@@ -139,11 +139,10 @@
                 </Grid.RowDefinitions>
 
                 <!-- ── Row 0: Drag Handle Bar ────────────────────────────────── -->
-                <Border Grid.Row="0" Background="{DynamicResource HeaderBgBrush}" Height="18" Cursor="SizeAll">
-                    <Border Width="40" Height="4" CornerRadius="2" 
-                            Background="{DynamicResource BorderBrush}" 
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Opacity="0.7"/>
+                <Border Grid.Row="0" Background="{DynamicResource HeaderBgBrush}" Height="16" Cursor="SizeAll">
+                    <Border Width="36" Height="3" CornerRadius="1.5"
+                            Background="{DynamicResource BorderBrush}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
 
                 <!-- ── Row 1: Search + controls ──────────────────────────────── -->
@@ -157,7 +156,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Column="0" Text="🔍" FontSize="16"
+                    <TextBlock Grid.Column="0" Text="⌕" FontSize="14"
                                VerticalAlignment="Center" Margin="0,0,8,0"
                                Foreground="{DynamicResource TextSecondary}"/>
 
@@ -168,7 +167,7 @@
                              BorderThickness="0"
                              Foreground="{DynamicResource TextPrimary}"
                              CaretBrush="{DynamicResource AccentBrush}"
-                             FontSize="15"
+                             FontSize="14"
                              FontFamily="Segoe UI"
                              VerticalAlignment="Center"
                              KeyDown="SearchBox_KeyDown">
@@ -180,10 +179,10 @@
                                             <Setter.Value>
                                                 <VisualBrush Stretch="None" AlignmentX="Left">
                                                     <VisualBrush.Visual>
-                                                        <TextBlock Text="Search clipboard..."
+                                                        <TextBlock Text="Search clipboard…"
                                                                    Foreground="{DynamicResource TextSecondary}"
                                                                    Opacity="0.5"
-                                                                   FontSize="15"
+                                                                   FontSize="14"
                                                                    FontFamily="Segoe UI"/>
                                                     </VisualBrush.Visual>
                                                 </VisualBrush>
@@ -248,12 +247,12 @@
                                Margin="8,0,8,6">
                     <StackPanel Orientation="Horizontal" Margin="4,0">
                         <Button Content="All"    Click="FilterAll_Click"    x:Name="BtnAll"    Style="{StaticResource FilterBtnActive}"/>
-                        <Button Content="🔗 URL"  Click="FilterUrl_Click"    x:Name="BtnUrl"    Style="{StaticResource FilterBtn}"/>
-                        <Button Content="✉️ Email" Click="FilterEmail_Click"  x:Name="BtnEmail"  Style="{StaticResource FilterBtn}"/>
-                        <Button Content="💻 Code"  Click="FilterCode_Click"   x:Name="BtnCode"   Style="{StaticResource FilterBtn}"/>
-                        <Button Content="🖼️ Image" Click="FilterImage_Click"  x:Name="BtnImage"  Style="{StaticResource FilterBtn}"/>
-                        <Button Content="📁 File"  Click="FilterFile_Click"   x:Name="BtnFile"   Style="{StaticResource FilterBtn}"/>
-                        <Button Content="📝 Text"  Click="FilterText_Click"   x:Name="BtnText"   Style="{StaticResource FilterBtn}"/>
+                        <Button Content="URL"  Click="FilterUrl_Click"    x:Name="BtnUrl"    Style="{StaticResource FilterBtn}"/>
+                        <Button Content="Email" Click="FilterEmail_Click"  x:Name="BtnEmail"  Style="{StaticResource FilterBtn}"/>
+                        <Button Content="Code"  Click="FilterCode_Click"   x:Name="BtnCode"   Style="{StaticResource FilterBtn}"/>
+                        <Button Content="Image" Click="FilterImage_Click"  x:Name="BtnImage"  Style="{StaticResource FilterBtn}"/>
+                        <Button Content="File"  Click="FilterFile_Click"   x:Name="BtnFile"   Style="{StaticResource FilterBtn}"/>
+                        <Button Content="Text"  Click="FilterText_Click"   x:Name="BtnText"   Style="{StaticResource FilterBtn}"/>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -357,19 +356,16 @@
                                                 <StackPanel HorizontalAlignment="Center"
                                                             VerticalAlignment="Center"
                                                             Margin="0,24">
-                                                    <TextBlock Text="📋" FontSize="36"
-                                                               HorizontalAlignment="Center"/>
                                                     <TextBlock Text="Nothing here yet"
                                                                Foreground="{DynamicResource TextSecondary}"
                                                                FontSize="14"
-                                                               HorizontalAlignment="Center"
-                                                               Margin="0,8,0,0"/>
+                                                               HorizontalAlignment="Center"/>
                                                     <TextBlock Text="Copy something to get started"
                                                                Foreground="{DynamicResource TextSecondary}"
                                                                Opacity="0.7"
                                                                FontSize="12"
                                                                HorizontalAlignment="Center"
-                                                               Margin="0,4,0,0"/>
+                                                               Margin="0,6,0,0"/>
                                                 </StackPanel>
                                             </ControlTemplate>
                                         </Setter.Value>
@@ -381,16 +377,16 @@
                 </ListBox>
 
                 <!-- ── Row 5: Status bar ──────────────────────────────────────── -->
-                <Border Grid.Row="5" Background="{DynamicResource HeaderBgBrush}" CornerRadius="0,0,16,16"
-                        Padding="12,6">
+                <Border Grid.Row="5" Background="{DynamicResource HeaderBgBrush}" CornerRadius="0,0,12,12"
+                        Padding="12,7">
                     <Grid>
                         <TextBlock Text="{Binding Entries.Count, StringFormat={}{0} items}"
                                    Foreground="{DynamicResource TextSecondary}"
                                    FontSize="11"
                                    HorizontalAlignment="Left"/>
-                        <TextBlock Text="↵ copy &amp; paste  ↑↓ navigate  Del delete"
+                        <TextBlock Text="Enter paste · ↑↓ move · Del delete"
                                    Foreground="{DynamicResource TextSecondary}"
-                                   Opacity="0.6"
+                                   Opacity="0.65"
                                    FontSize="11"
                                    HorizontalAlignment="Right"/>
                     </Grid>

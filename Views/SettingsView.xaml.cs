@@ -1,19 +1,29 @@
 using Clipber.ViewModels;
-using System.Windows;
+using System.Diagnostics;
 using System.Windows.Input;
+using System.Windows.Navigation;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using UserControl = System.Windows.Controls.UserControl;
 
 namespace Clipber.Views;
 
-public partial class SettingsWindow : Window
+public partial class SettingsView : UserControl
 {
-    public SettingsWindow()
+    public SettingsView()
     {
         InitializeComponent();
-        // ViewModel injected via App.xaml.cs service locator
         DataContext = App.Services.GetService(typeof(SettingsViewModel));
     }
 
-    private void HotkeyTextBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    public bool IsHotkeyTextBoxFocused => HotkeyTextBox.IsFocused;
+
+    private void GitHubLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        e.Handled = true;
+    }
+
+    private void HotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         e.Handled = true;
 
@@ -21,19 +31,18 @@ public partial class SettingsWindow : Window
         bool winPressed = Keyboard.IsKeyDown(Key.LWin) || Keyboard.IsKeyDown(Key.RWin);
 
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (key == Key.LeftCtrl || key == Key.RightCtrl ||
-            key == Key.LeftShift || key == Key.RightShift ||
-            key == Key.LeftAlt || key == Key.RightAlt ||
-            key == Key.LWin || key == Key.RWin)
+        if (key is Key.LeftCtrl or Key.RightCtrl or
+            Key.LeftShift or Key.RightShift or
+            Key.LeftAlt or Key.RightAlt or
+            Key.LWin or Key.RWin)
         {
-            return; // Ignore modifier keys alone
+            return;
         }
 
-        // Translate key to virtual key for Win32
         uint virtualKey = (uint)KeyInterop.VirtualKeyFromKey(key);
 
         uint hotkeyMods = 0;
-        var parts = new System.Collections.Generic.List<string>();
+        var parts = new List<string>();
         if (winPressed) { hotkeyMods |= 0x0008; parts.Add("Win"); }
         if ((modifiers & ModifierKeys.Control) != 0) { hotkeyMods |= 0x0002; parts.Add("Ctrl"); }
         if ((modifiers & ModifierKeys.Shift) != 0) { hotkeyMods |= 0x0004; parts.Add("Shift"); }

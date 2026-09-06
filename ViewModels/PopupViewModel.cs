@@ -35,6 +35,7 @@ public partial class PopupViewModel : ObservableObject
     private CancellationTokenSource _searchCts = new();
 
     public Action? RequestOpenVault { get; set; }
+    public Action? RequestOpenSettings { get; set; }
 
     // ── Constructor ───────────────────────────────────────────────────────────
     public PopupViewModel(IStorageService storage)
@@ -129,11 +130,7 @@ public partial class PopupViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenSettings()
-    {
-        var win = new Views.SettingsWindow();
-        win.Show();
-    }
+    private void OpenSettings() => RequestOpenSettings?.Invoke();
 
     [RelayCommand]
     private void SetTypeFilter(ClipType? type)
