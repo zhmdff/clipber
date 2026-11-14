@@ -32,12 +32,14 @@ public partial class VaultWindow : Window
 
     private void PerformCopyAndPaste()
     {
-        // Minimize so the previously focused app receives Ctrl+V
         WindowState = WindowState.Minimized;
         _ = Task.Run(async () =>
         {
-            await Task.Delay(150);
-            await Dispatcher.InvokeAsync(PasteSimulator.Paste);
+            using (Perf.Measure("paste.total"))
+            {
+                await Task.Delay(150);
+                await Dispatcher.InvokeAsync(PasteSimulator.Paste);
+            }
         });
     }
 
@@ -113,19 +115,16 @@ public partial class VaultWindow : Window
 
     private static bool IsInEditableControl(KeyEventArgs e)
     {
-        var dep = e.OriginalSource as DependencyObject ?? Keyboard.FocusedElement as DependencyObject;
-        while (dep is not null)
+        if (e.OriginalSource is DependencyObject dep)
         {
-            switch (dep)
+            while (dep != null)
             {
-                case System.Windows.Controls.TextBox { IsReadOnly: false }:
-                case System.Windows.Controls.ComboBox:
-                case System.Windows.Controls.DatePicker:
-                case System.Windows.Controls.PasswordBox:
+                if (dep is System.Windows.Controls.TextBox or System.Windows.Controls.PasswordBox)
                     return true;
+                dep = VisualTreeHelper.GetParent(dep);
             }
-            dep = VisualTreeHelper.GetParent(dep);
         }
+
         return false;
     }
 }

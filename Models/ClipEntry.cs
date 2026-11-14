@@ -7,9 +7,10 @@ public class ClipEntry
 {
     public int Id { get; set; }
     public string? TextContent { get; set; }
+
+    [NotMapped]
     public byte[]? ImageData { get; set; }
 
-    // Stored as JSON in SQLite
     public string? FilePathsJson { get; set; }
 
     [NotMapped]
@@ -24,8 +25,13 @@ public class ClipEntry
     public bool IsPinned { get; set; }
     public string? SourceApp { get; set; }
 
-    /// <summary>MD5 hash of content used to detect duplicates.</summary>
     public string? ContentHash { get; set; }
+
+    public string? ImageHash { get; set; }
+    public int? ImageWidth { get; set; }
+    public int? ImageHeight { get; set; }
+    public long? ImageSizeBytes { get; set; }
+    public byte[]? Thumbnail { get; set; }
 
     public List<ClipEntryTag> ClipEntryTags { get; set; } = new();
 

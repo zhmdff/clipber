@@ -729,6 +729,7 @@
                      Background="Transparent"
                      BorderThickness="0"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.CanContentScroll="True"
                      ItemContainerStyle="{StaticResource VaultEntryItem}"
                      VirtualizingPanel.IsVirtualizing="True"
                      VirtualizingPanel.VirtualizationMode="Recycling"
@@ -762,12 +763,12 @@
                                        Margin="0,2,0,0"/>
 
                             <StackPanel Grid.Column="2" Margin="4,0">
-                                <Image Source="{Binding Entry.ImageData, Converter={StaticResource BytesToImg}}"
+                                <Image Source="{Binding Entry.Thumbnail, Converter={StaticResource BytesToImg}}"
                                        MaxHeight="48" MaxWidth="200"
                                        Stretch="Uniform"
                                        HorizontalAlignment="Left"
                                        Margin="0,0,0,4"
-                                       Visibility="{Binding Entry.ImageData, Converter={StaticResource BoolVis}}"/>
+                                       Visibility="{Binding Entry.Thumbnail, Converter={StaticResource BoolVis}}"/>
 
                                 <ItemsControl ItemsSource="{Binding PreviewSegments}"
                                               MaxHeight="40"

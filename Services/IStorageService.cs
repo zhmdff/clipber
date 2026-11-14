@@ -8,6 +8,10 @@ public interface IStorageService
     Task<List<ClipEntry>> SearchAsync(SearchQuery query);
     Task<int> CountAsync(SearchQuery query);
     Task<List<ClipEntry>> QueryStructuralAsync(SearchQuery query);
+    Task<(List<ClipEntry> Items, int Total)> SearchPageSqlAsync(SearchQuery query, int skip, int take);
+    Task<byte[]?> GetImageDataAsync(int id);
+    Task<byte[]?> GetImageDataByHashAsync(string hash);
+    Task<HashSet<string>> GetAllReferencedImageHashesAsync();
     Task<List<string>> GetDistinctSourceAppsAsync();
     Task<ClipEntry?> GetByHashAsync(string hash);
     Task PinAsync(int id, bool pinned);

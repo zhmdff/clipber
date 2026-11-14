@@ -1,17 +1,15 @@
+using System.Collections.ObjectModel;
+using System.Windows;
 using Clipber.Models;
 using Clipber.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System.Collections.ObjectModel;
-using System.Windows;
 
 namespace Clipber.ViewModels;
 
 public partial class PopupViewModel : ObservableObject
 {
     private readonly IStorageService _storage;
-
-    // ── State ────────────────────────────────────────────────────────────────
 
     [ObservableProperty]
     private ObservableCollection<ClipEntry> _entries = new();
@@ -31,24 +29,20 @@ public partial class PopupViewModel : ObservableObject
     [ObservableProperty]
     private bool _isLoading;
 
-    // ── Debounce ─────────────────────────────────────────────────────────────
     private CancellationTokenSource _searchCts = new();
 
     public Action? RequestOpenVault { get; set; }
     public Action? RequestOpenSettings { get; set; }
 
-    // ── Constructor ───────────────────────────────────────────────────────────
     public PopupViewModel(IStorageService storage)
     {
         _storage = storage;
     }
 
-    // ── Property change hooks ─────────────────────────────────────────────────
     partial void OnSearchTextChanged(string value) => ScheduleSearch();
     partial void OnActiveTypeFilterChanged(ClipType? value) => ScheduleSearch();
     partial void OnRegexModeChanged(bool value) => ScheduleSearch();
 
-    // ── Search ────────────────────────────────────────────────────────────────
     private void ScheduleSearch()
     {
         _searchCts.Cancel();
@@ -64,38 +58,44 @@ public partial class PopupViewModel : ObservableObject
 
     public async Task LoadEntriesAsync()
     {
-        IsLoading = true;
-        try
+        using (Perf.Measure("search.total"))
         {
-            var results = await _storage.SearchAsync(new SearchQuery
+            IsLoading = true;
+            try
             {
-                Text = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText,
-                UseRegex = RegexMode,
-                FilterType = ActiveTypeFilter,
-                PageSize = 100
-            });
+                var results = await _storage.SearchAsync(new SearchQuery
+                {
+                    Text = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText,
+                    UseRegex = RegexMode,
+                    FilterType = ActiveTypeFilter,
+                    Page = 1,
+                    PageSize = 50
+                });
 
-            Entries = new ObservableCollection<ClipEntry>(results);
-            SelectedEntry = Entries.FirstOrDefault();
-        }
-        finally
-        {
-            IsLoading = false;
+                Entries = new ObservableCollection<ClipEntry>(results);
+                SelectedEntry = Entries.FirstOrDefault();
+            }
+            finally
+            {
+                IsLoading = false;
+            }
         }
     }
 
-    // ── Commands ──────────────────────────────────────────────────────────────
-
     [RelayCommand]
-    private void Copy(ClipEntry? entry)
+    private async Task CopyAsync(ClipEntry? entry)
     {
         entry ??= SelectedEntry;
         if (entry is null) return;
+
+        if (entry.Type == ClipType.Image && entry.ImageData == null)
+            entry.ImageData = await _storage.GetImageDataAsync(entry.Id);
+
         ClipboardWriteHelper.Copy(entry);
     }
 
     [RelayCommand]
-    private async Task Pin(ClipEntry? entry)
+    private async Task PinAsync(ClipEntry? entry)
     {
         entry ??= SelectedEntry;
         if (entry is null) return;
@@ -105,7 +105,7 @@ public partial class PopupViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task Delete(ClipEntry? entry)
+    private async Task DeleteAsync(ClipEntry? entry)
     {
         entry ??= SelectedEntry;
         if (entry is null) return;
@@ -114,12 +114,9 @@ public partial class PopupViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task AddTag(ClipEntry? entry)
+    private Task AddTagAsync(ClipEntry? entry)
     {
-        entry ??= SelectedEntry;
-        if (entry is null) return;
-        // Tag dialog shown in code-behind; ViewModel exposes the async method
-        // for the View to call after getting tag name from user
+        return Task.CompletedTask;
     }
 
     public async Task AddTagToEntryAsync(ClipEntry entry, string tagName)
@@ -141,7 +138,6 @@ public partial class PopupViewModel : ObservableObject
     [RelayCommand]
     private void OpenVault() => RequestOpenVault?.Invoke();
 
-    // ── Keyboard navigation ───────────────────────────────────────────────────
     public void SelectNext()
     {
         if (Entries.Count == 0) return;

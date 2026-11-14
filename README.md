@@ -34,7 +34,7 @@
   - 📝 Plain text
 - 📌 **Pinning & Organization**: Pin frequent or critical clips so they are never purged. Group and organize clips with customizable tags.
 - 🖥️ **Source App Tracking & Exclusions**: See which application generated each clip. Easily filter by app, or exclude sensitive apps (like password managers) from clipboard recording.
-- 🔒 **100% Offline & Privacy-First**: All data is stored locally in SQLite (`%AppData%\ClipboardVault\vault.db`). Zero telemetry, zero analytics, zero external network calls.
+- 🔒 **100% Offline & Privacy-First**: All data is stored locally in SQLite (`%AppData%\ClipboardVault\vault.db`), images stored on disk at `%AppData%\ClipboardVault\images\`, and local performance metrics at `%AppData%\ClipboardVault\logs\`. Zero telemetry, zero analytics, zero external network calls.
 - 🧹 **Automated Retention**: Set retention limits and automatic cleanup rules to keep database size minimal and performance snappy.
 - 🪟 **System Tray Resident**: Runs quietly in the background with minimal memory consumption and optional Windows startup integration.
 
@@ -119,7 +119,7 @@ Clipber
 └── installer/          # Inno Setup script & automated build pipeline
 ```
 
-- **Storage**: Entity Framework Core with SQLite database located at `%LocalAppData%\ClipboardVault\vault.db`.
+- **Storage**: Entity Framework Core with SQLite database located at `%AppData%\ClipboardVault\vault.db`. Full-resolution images are stored as files under `%AppData%\ClipboardVault\images\<prefix>\<hash>.png`, with compact thumbnails in the database. Operational latency metrics and performance logs are kept locally at `%AppData%\ClipboardVault\logs\perf-<date>.json`.
 - **Hooks**: Native Win32 API hooks (`AddClipboardFormatListener`, `RegisterHotKey`) running asynchronously to ensure zero UI stutter.
 - **UI**: Modern WPF styling with dark-mode aesthetic, micro-animations, and DPI-aware positioning.
 

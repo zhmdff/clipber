@@ -1,5 +1,8 @@
 using Clipber.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Serilog;
 
 namespace Clipber.Data;
 
@@ -23,12 +26,15 @@ public class AppDbContext : DbContext
             Directory.CreateDirectory(dir);
             var dbPath = Path.Combine(dir, "vault.db");
             options.UseSqlite($"Data Source={dbPath}");
+            options.LogTo(
+                message => Log.Debug("{EfCommand}", message),
+                new[] { RelationalEventId.CommandExecuted },
+                LogLevel.Debug);
         }
     }
 
     protected override void OnModelCreating(ModelBuilder model)
     {
-        // Composite PK for join table
         model.Entity<ClipEntryTag>()
             .HasKey(ct => new { ct.ClipEntryId, ct.TagId });
 
@@ -42,7 +48,6 @@ public class AppDbContext : DbContext
             .WithMany(t => t.ClipEntryTagsNav)
             .HasForeignKey(ct => ct.TagId);
 
-        // Indexes for fast querying
         model.Entity<ClipEntry>()
             .HasIndex(e => e.CopiedAt);
 
@@ -55,11 +60,13 @@ public class AppDbContext : DbContext
         model.Entity<ClipEntry>()
             .HasIndex(e => e.ContentHash);
 
+        model.Entity<ClipEntry>()
+            .HasIndex(e => e.ImageHash);
+
         model.Entity<AppSetting>()
             .HasIndex(s => s.Key)
             .IsUnique();
 
-        // Seed default settings
         model.Entity<AppSetting>().HasData(
             new AppSetting { Id = 1, Key = "RetentionMode", Value = "Forever" },
             new AppSetting { Id = 2, Key = "RetentionDays", Value = "30" },

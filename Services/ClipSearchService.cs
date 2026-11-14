@@ -5,6 +5,7 @@ namespace Clipber.Services;
 
 public interface IClipSearchService
 {
+    Task<(List<ClipEntry> Items, int Total)> SearchPageAsync(SearchQuery query);
     Task<int> CountAsync(SearchQuery query);
     Task<List<ClipEntry>> SearchAsync(SearchQuery query);
     IReadOnlyList<TextMatchSpan> FindMatches(string? text, SearchQuery query);
@@ -44,24 +45,47 @@ public class ClipSearchService : IClipSearchService
         }
     }
 
-    public async Task<int> CountAsync(SearchQuery query)
+    public async Task<(List<ClipEntry> Items, int Total)> SearchPageAsync(SearchQuery query)
     {
         if (!IsValidQuery(query, out _))
-            return 0;
+            return (new(), 0);
+
+        var pageSize = query.PageSize > 0 ? query.PageSize : 25;
+        var skip = Math.Max(0, (query.Page - 1) * pageSize);
+
+        if (string.IsNullOrWhiteSpace(query.Text))
+        {
+            return await _storage.SearchPageSqlAsync(query, skip, pageSize);
+        }
+
+        var mode = EffectiveMode(query);
+        if (mode == SearchMode.Contains && !query.CaseSensitive && !query.UseRegex)
+        {
+            return await _storage.SearchPageSqlAsync(query, skip, pageSize);
+        }
 
         var candidates = await _storage.QueryStructuralAsync(query);
-        return candidates.Count(e => Matches(e, query));
+        List<ClipEntry> matched;
+        using (Perf.Measure("search.filter"))
+        {
+            matched = candidates.Where(e => Matches(e, query)).ToList();
+        }
+
+        var total = matched.Count;
+        var items = matched.Skip(skip).Take(pageSize).ToList();
+        return (items, total);
+    }
+
+    public async Task<int> CountAsync(SearchQuery query)
+    {
+        var (_, total) = await SearchPageAsync(query);
+        return total;
     }
 
     public async Task<List<ClipEntry>> SearchAsync(SearchQuery query)
     {
-        if (!IsValidQuery(query, out _))
-            return new();
-
-        var candidates = await _storage.QueryStructuralAsync(query);
-        var matched = candidates.Where(e => Matches(e, query)).ToList();
-        var skip = Math.Max(0, (query.Page - 1) * query.PageSize);
-        return matched.Skip(skip).Take(query.PageSize).ToList();
+        var (items, _) = await SearchPageAsync(query);
+        return items;
     }
 
     public IReadOnlyList<TextMatchSpan> FindMatches(string? text, SearchQuery query)

@@ -1,20 +1,17 @@
-using Clipber.Models;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using Clipber.Models;
+using Serilog;
 
 namespace Clipber.Services;
 
-/// <summary>
-/// Listens for clipboard changes via Win32 AddClipboardFormatListener.
-/// Fires <see cref="ClipCaptured"/> when new, unique content is detected.
-/// </summary>
 public class ClipboardMonitor : IDisposable
 {
-    // ── Win32 ────────────────────────────────────────────────────────────────
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool AddClipboardFormatListener(IntPtr hwnd);
 
@@ -29,7 +26,6 @@ public class ClipboardMonitor : IDisposable
 
     private const int WM_CLIPBOARDUPDATE = 0x031D;
 
-    // ── Fields ───────────────────────────────────────────────────────────────
     private HwndSource? _hwndSource;
     private readonly IStorageService _storage;
     private string? _lastHash;
@@ -37,7 +33,6 @@ public class ClipboardMonitor : IDisposable
 
     public event EventHandler<ClipEntry>? ClipCaptured;
 
-    // ── Init ─────────────────────────────────────────────────────────────────
     public ClipboardMonitor(IStorageService storage)
     {
         _storage = storage;
@@ -45,12 +40,16 @@ public class ClipboardMonitor : IDisposable
 
     public async Task StartAsync()
     {
-        // Load excluded apps from settings
         var excluded = await _storage.GetSettingAsync("ExcludedApps") ?? "[]";
-        try { _excludedApps = System.Text.Json.JsonSerializer.Deserialize<List<string>>(excluded) ?? new(); }
-        catch { _excludedApps = new(); }
+        try
+        {
+            _excludedApps = System.Text.Json.JsonSerializer.Deserialize<List<string>>(excluded) ?? new();
+        }
+        catch
+        {
+            _excludedApps = new();
+        }
 
-        // Create hidden Win32 window for message pump
         var parameters = new HwndSourceParameters("ClipboardVaultMonitor")
         {
             WindowStyle = 0,
@@ -65,7 +64,6 @@ public class ClipboardMonitor : IDisposable
         AddClipboardFormatListener(_hwndSource.Handle);
     }
 
-    // ── Message pump ─────────────────────────────────────────────────────────
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == WM_CLIPBOARDUPDATE)
@@ -80,7 +78,6 @@ public class ClipboardMonitor : IDisposable
     {
         try
         {
-            // Detect source app
             var fgHwnd = GetForegroundWindow();
             GetWindowThreadProcessId(fgHwnd, out uint pid);
             string? sourceApp = null;
@@ -89,20 +86,18 @@ public class ClipboardMonitor : IDisposable
                 var proc = Process.GetProcessById((int)pid);
                 sourceApp = proc.ProcessName;
             }
-            catch { /* process may have exited */ }
+            catch
+            {
+            }
 
-            // Skip excluded apps
-            if (sourceApp != null && _excludedApps.Any(a =>
-                    string.Equals(a, sourceApp, StringComparison.OrdinalIgnoreCase)))
+            if (sourceApp != null && _excludedApps.Any(a => string.Equals(a, sourceApp, StringComparison.OrdinalIgnoreCase)))
                 return;
 
-            // Skip our own app writing back to clipboard
             if (string.Equals(sourceApp, "Clipber", StringComparison.OrdinalIgnoreCase))
                 return;
 
             ClipEntry? entry = null;
 
-            // Must access clipboard on STA thread
             await Application.Current.Dispatcher.InvokeAsync(() =>
             {
                 entry = ReadClipboard(sourceApp);
@@ -110,18 +105,22 @@ public class ClipboardMonitor : IDisposable
 
             if (entry is null) return;
 
-            // Duplicate check
             var hash = ComputeHash(entry);
             if (hash == _lastHash) return;
             _lastHash = hash;
             entry.ContentHash = hash;
 
-            await _storage.SaveAsync(entry);
+            var opName = entry.Type == ClipType.Image ? "capture.image" : "capture.text";
+            using (Perf.Measure(opName))
+            {
+                await _storage.SaveAsync(entry);
+            }
+
             ClipCaptured?.Invoke(this, entry);
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[ClipboardMonitor] Error: {ex.Message}");
+            Log.Warning(ex, "ClipboardMonitor error: {Message}", ex.Message);
         }
     }
 
@@ -167,7 +166,7 @@ public class ClipboardMonitor : IDisposable
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[ClipboardMonitor] ReadClipboard error: {ex.Message}");
+            Log.Warning(ex, "ClipboardMonitor ReadClipboard error: {Message}", ex.Message);
         }
         return null;
     }
@@ -181,24 +180,30 @@ public class ClipboardMonitor : IDisposable
         return Convert.ToHexString(bytes);
     }
 
-    private static byte[] BitmapSourceToBytes(System.Windows.Media.Imaging.BitmapSource bitmapSource)
+    private static byte[] BitmapSourceToBytes(BitmapSource? image)
     {
-        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmapSource));
-        using var ms = new MemoryStream();
-        encoder.Save(ms);
-        return ms.ToArray();
+        if (image is null) return Array.Empty<byte>();
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using var stream = new System.IO.MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
     }
 
-    // ── Dispose ──────────────────────────────────────────────────────────────
+    public void ReloadExcludedApps(IEnumerable<string> apps)
+    {
+        _excludedApps = apps.ToList();
+    }
+
     public void Dispose()
     {
         if (_hwndSource is not null)
         {
             RemoveClipboardFormatListener(_hwndSource.Handle);
+            _hwndSource.RemoveHook(WndProc);
             _hwndSource.Dispose();
             _hwndSource = null;
         }
-        GC.SuppressFinalize(this);
     }
 }

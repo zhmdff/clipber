@@ -1,8 +1,8 @@
+using System.Windows;
+using System.Windows.Input;
 using Clipber.Models;
 using Clipber.Services;
 using Clipber.ViewModels;
-using System.Windows;
-using System.Windows.Input;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using MouseButtonEventArgs = System.Windows.Input.MouseButtonEventArgs;
 
@@ -19,12 +19,10 @@ public partial class PopupOverlay : Window
         DataContext = _vm;
     }
 
-    // ── Show at cursor position ───────────────────────────────────────────────
     public async Task ShowAtCursorAsync()
     {
         PositionNearCursor();
 
-        // Animate in
         Opacity = 0;
         Show();
         Activate();
@@ -33,9 +31,7 @@ public partial class PopupOverlay : Window
 
         await _vm.LoadEntriesAsync();
 
-        // Fade in
-        var anim = new System.Windows.Media.Animation.DoubleAnimation(0, 1,
-            TimeSpan.FromMilliseconds(120));
+        var anim = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120));
         var slideAnim = new System.Windows.Media.Animation.ThicknessAnimation(
             new Thickness(0, 8, 0, -8), new Thickness(0),
             TimeSpan.FromMilliseconds(120));
@@ -50,7 +46,6 @@ public partial class PopupOverlay : Window
         var screen = System.Windows.Forms.Screen.FromPoint(pos);
         var workArea = screen.WorkingArea;
 
-        // DPI scale
         var source = PresentationSource.FromVisual(this);
         double dpiX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
         double dpiY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
@@ -58,7 +53,6 @@ public partial class PopupOverlay : Window
         double x = pos.X / dpiX;
         double y = pos.Y / dpiY;
 
-        // Ensure popup stays within screen bounds
         x = Math.Min(x, (workArea.Right / dpiX) - Width - 16);
         y = Math.Min(y, (workArea.Bottom / dpiY) - Height - 16);
         x = Math.Max(x, workArea.Left / dpiX + 8);
@@ -68,7 +62,6 @@ public partial class PopupOverlay : Window
         Top = y;
     }
 
-    // ── Events ────────────────────────────────────────────────────────────────
     private void Window_Deactivated(object sender, EventArgs e)
     {
         HidePopup();
@@ -81,39 +74,35 @@ public partial class PopupOverlay : Window
 
     private void HidePopup()
     {
-        var anim = new System.Windows.Media.Animation.DoubleAnimation(0,
-            TimeSpan.FromMilliseconds(80));
+        var anim = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(80));
         anim.Completed += (_, _) => Hide();
         BeginAnimation(OpacityProperty, anim);
     }
 
-    private void ClipList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private async void ClipList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (_vm.SelectedEntry is not null)
         {
-            _vm.CopyCommand.Execute(_vm.SelectedEntry);
+            await _vm.CopyCommand.ExecuteAsync(_vm.SelectedEntry);
             HidePopupAndPaste();
         }
     }
 
-    private void ListBoxItem_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private async void ListBoxItem_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        // Find if the click source is a button or descendant of a button
         var dep = e.OriginalSource as DependencyObject;
         while (dep != null && dep != sender as DependencyObject)
         {
             if (dep is System.Windows.Controls.Primitives.ButtonBase)
-            {
-                // A button (like Pin or Delete) was clicked; do not trigger copy/paste
                 return;
-            }
+
             dep = System.Windows.Media.VisualTreeHelper.GetParent(dep);
         }
 
         if (sender is System.Windows.Controls.ListBoxItem item && item.DataContext is ClipEntry entry)
         {
             _vm.SelectedEntry = entry;
-            _vm.CopyCommand.Execute(entry);
+            await _vm.CopyCommand.ExecuteAsync(entry);
             HidePopupAndPaste();
             e.Handled = true;
         }
@@ -132,13 +121,15 @@ public partial class PopupOverlay : Window
         HidePopup();
         Task.Run(async () =>
         {
-            await Task.Delay(100);
-            await Application.Current.Dispatcher.InvokeAsync(PasteSimulator.Paste);
+            using (Perf.Measure("paste.total"))
+            {
+                await Task.Delay(100);
+                await Application.Current.Dispatcher.InvokeAsync(PasteSimulator.Paste);
+            }
         });
     }
 
-    // ── Keyboard handling ─────────────────────────────────────────────────────
-    private void SearchBox_KeyDown(object sender, KeyEventArgs e)
+    private async void SearchBox_KeyDown(object sender, KeyEventArgs e)
     {
         switch (e.Key)
         {
@@ -162,7 +153,7 @@ public partial class PopupOverlay : Window
             case Key.Enter:
                 if (_vm.SelectedEntry is not null)
                 {
-                    _vm.CopyCommand.Execute(_vm.SelectedEntry);
+                    await _vm.CopyCommand.ExecuteAsync(_vm.SelectedEntry);
                     HidePopupAndPaste();
                 }
                 e.Handled = true;
@@ -176,10 +167,8 @@ public partial class PopupOverlay : Window
         }
     }
 
-    // ── Filter tab clicks ─────────────────────────────────────────────────────
     private void SetFilter(ClipType? type, System.Windows.Controls.Button active)
     {
-        // Reset all
         foreach (var btn in new[] { BtnAll, BtnUrl, BtnEmail, BtnCode, BtnImage, BtnFile, BtnText })
             btn.Style = (Style)Resources["FilterBtn"];
 

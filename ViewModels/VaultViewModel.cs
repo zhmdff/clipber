@@ -1,9 +1,9 @@
+using System.Collections.ObjectModel;
+using System.Windows;
 using Clipber.Models;
 using Clipber.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System.Collections.ObjectModel;
-using System.Windows;
 
 namespace Clipber.ViewModels;
 
@@ -115,6 +115,28 @@ public partial class VaultViewModel : ObservableObject
     partial void OnFromDateChanged(DateTime? value) => ScheduleSearch();
     partial void OnToDateChanged(DateTime? value) => ScheduleSearch();
 
+    partial void OnSelectedRowChanged(ClipRowViewModel? value)
+    {
+        if (value?.Entry is { Type: ClipType.Image, ImageData: null } entry)
+        {
+            _ = Task.Run(async () =>
+            {
+                var bytes = await _storage.GetImageDataAsync(entry.Id);
+                if (bytes != null)
+                {
+                    await Application.Current.Dispatcher.InvokeAsync(() =>
+                    {
+                        if (SelectedRow?.Entry.Id == entry.Id)
+                        {
+                            entry.ImageData = bytes;
+                            OnPropertyChanged(nameof(SelectedRow));
+                        }
+                    });
+                }
+            });
+        }
+    }
+
     private void CancelLoadOperations()
     {
         _loadCts.Cancel();
@@ -158,21 +180,21 @@ public partial class VaultViewModel : ObservableObject
                 return;
             }
 
-            var count = await _search.CountAsync(query);
-            token.ThrowIfCancellationRequested();
+            using (Perf.Measure("search.total"))
+            {
+                var (results, count) = await _search.SearchPageAsync(query);
+                token.ThrowIfCancellationRequested();
+                if (generation != _loadGeneration) return;
 
-            var results = await _search.SearchAsync(query);
-            token.ThrowIfCancellationRequested();
-            if (generation != _loadGeneration) return;
+                TotalCount = count;
+                CurrentPage = 1;
+                Rows.Clear();
+                foreach (var entry in results)
+                    Rows.Add(CreateRow(entry, query));
 
-            TotalCount = count;
-            CurrentPage = 1;
-            Rows.Clear();
-            foreach (var entry in results)
-                Rows.Add(CreateRow(entry, query));
-
-            UpdatePagerState();
-            SelectedRow = Rows.FirstOrDefault();
+                UpdatePagerState();
+                SelectedRow = Rows.FirstOrDefault();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -205,17 +227,20 @@ public partial class VaultViewModel : ObservableObject
                 return;
             }
 
-            var results = await _search.SearchAsync(query);
-            token.ThrowIfCancellationRequested();
-            if (generation != _loadGeneration) return;
+            using (Perf.Measure("search.total"))
+            {
+                var results = await _search.SearchAsync(query);
+                token.ThrowIfCancellationRequested();
+                if (generation != _loadGeneration) return;
 
-            CurrentPage = page;
-            Rows.Clear();
-            foreach (var entry in results)
-                Rows.Add(CreateRow(entry, query));
+                CurrentPage = page;
+                Rows.Clear();
+                foreach (var entry in results)
+                    Rows.Add(CreateRow(entry, query));
 
-            UpdatePagerState();
-            SelectedRow = Rows.FirstOrDefault();
+                UpdatePagerState();
+                SelectedRow = Rows.FirstOrDefault();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -339,18 +364,26 @@ public partial class VaultViewModel : ObservableObject
         => Rows.FirstOrDefault(r => r.IsSelected)?.Entry ?? SelectedRow?.Entry;
 
     [RelayCommand]
-    private void Copy()
+    private async Task CopyAsync()
     {
         var entry = GetCopyTarget();
         if (entry is null) return;
+
+        if (entry.Type == ClipType.Image && entry.ImageData == null)
+            entry.ImageData = await _storage.GetImageDataAsync(entry.Id);
+
         ClipboardWriteHelper.Copy(entry);
     }
 
     [RelayCommand]
-    private void CopyAndPaste()
+    private async Task CopyAndPasteAsync()
     {
         var entry = GetCopyTarget();
         if (entry is null) return;
+
+        if (entry.Type == ClipType.Image && entry.ImageData == null)
+            entry.ImageData = await _storage.GetImageDataAsync(entry.Id);
+
         ClipboardWriteHelper.Copy(entry);
         RequestCopyAndPaste?.Invoke();
     }
@@ -419,6 +452,12 @@ public partial class VaultViewModel : ObservableObject
                 if (batch.Count < PageSize) break;
                 page++;
             }
+        }
+
+        foreach (var e in entries)
+        {
+            if (e.Type == ClipType.Image && e.ImageData == null)
+                e.ImageData = await _storage.GetImageDataAsync(e.Id);
         }
 
         await _export.ExportZipAsync(entries, zipPath);

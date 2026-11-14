@@ -1,40 +1,70 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
 using Clipber.Data;
 using Clipber.Services;
 using Clipber.ViewModels;
 using Clipber.Views;
 using Hardcodet.Wpf.TaskbarNotification;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Threading;
+using Serilog;
+using Serilog.Formatting.Compact;
 
 namespace Clipber;
 
 public partial class App : Application
 {
-    // ── DI container ──────────────────────────────────────────────────────────
     public static IServiceProvider Services { get; private set; } = null!;
 
-    // ── Tray icon ─────────────────────────────────────────────────────────────
     private TaskbarIcon? _trayIcon;
-
-    // ── Services ──────────────────────────────────────────────────────────────
     private ClipboardMonitor? _clipMonitor;
     private HotkeyService? _hotkeyService;
     private PopupOverlay? _popup;
     private VaultWindow? _vault;
-
-    // ── Retention timer ───────────────────────────────────────────────────────
     private DispatcherTimer? _retentionTimer;
 
-    // ── Startup ───────────────────────────────────────────────────────────────
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
-        // Register services
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var dir = Path.Combine(appData, "ClipboardVault");
+        Directory.CreateDirectory(dir);
+
+        var logDir = Path.Combine(dir, "logs");
+        Directory.CreateDirectory(logDir);
+        var logPath = Path.Combine(logDir, "perf-.json");
+
+        Log.Logger = new LoggerConfiguration()
+            .MinimumLevel.Debug()
+            .WriteTo.File(new CompactJsonFormatter(), logPath, rollingInterval: RollingInterval.Day, retainedFileCountLimit: 7)
+            .CreateLogger();
+
+        Perf.Init();
+
+        DispatcherUnhandledException += (_, args) =>
+        {
+            Log.Error(args.Exception, "Unhandled dispatcher exception");
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex)
+                Log.Error(ex, "Unhandled domain exception");
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            Log.Error(args.Exception, "Unobserved task exception");
+        };
+
+        var dbPath = Path.Combine(dir, "vault.db");
+
         var sc = new ServiceCollection();
-        sc.AddSingleton<AppDbContext>();
+        sc.AddDbContextFactory<AppDbContext>();
+        sc.AddSingleton<ImageStore>();
         sc.AddSingleton<IStorageService, StorageService>();
         sc.AddSingleton<IClipSearchService, ClipSearchService>();
         sc.AddSingleton<ExportService>();
@@ -43,23 +73,34 @@ public partial class App : Application
         sc.AddSingleton<VaultViewModel>();
         Services = sc.BuildServiceProvider();
 
-        // Ensure DB is created
-        var db = Services.GetRequiredService<AppDbContext>();
-        await db.Database.EnsureCreatedAsync();
+        var imageStore = Services.GetRequiredService<ImageStore>();
+        var migration = new DatabaseMigrationService(dbPath, imageStore);
+        await migration.MigrateAsync();
 
-        // Load and apply theme
+        var factory = Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            await db.Database.EnsureCreatedAsync();
+        }
+
+        _ = Task.Run(async () =>
+        {
+            using (Perf.Measure("images.orphan_cleanup"))
+            {
+                var storage = Services.GetRequiredService<IStorageService>();
+                await imageStore.CleanupOrphansAsync(() => storage.GetAllReferencedImageHashesAsync());
+            }
+        });
+
         var storage = Services.GetRequiredService<IStorageService>();
         var theme = await storage.GetSettingAsync("Theme") ?? "Light";
         ApplyTheme(theme);
 
-        // Build tray icon
         BuildTrayIcon();
 
-        // Start clipboard monitor
         _clipMonitor = new ClipboardMonitor(Services.GetRequiredService<IStorageService>());
         await _clipMonitor.StartAsync();
 
-        // Register global hotkey
         _hotkeyService = new HotkeyService();
         _hotkeyService.HotkeyPressed += OnHotkeyPressed;
         var modifiers = uint.TryParse(await storage.GetSettingAsync("HotkeyModifiers"), out var m) ? m : (0x0008 | 0x0004);
@@ -69,17 +110,14 @@ public partial class App : Application
         _hotkeyService.Start(modifiers, vk, vaultMods, vaultVk);
         _hotkeyService.VaultHotkeyPressed += (_, _) => Dispatcher.InvokeAsync(OnVaultHotkeyPressed);
 
-        // Retention enforcement every hour
         _retentionTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
         _retentionTimer.Tick += async (_, _) =>
             await Services.GetRequiredService<IStorageService>().ApplyRetentionPolicyAsync();
         _retentionTimer.Start();
 
-        // Apply on startup
         await Services.GetRequiredService<IStorageService>().ApplyRetentionPolicyAsync();
     }
 
-    // ── Tray icon ─────────────────────────────────────────────────────────────
     private void BuildTrayIcon()
     {
         _trayIcon = new TaskbarIcon
@@ -89,7 +127,6 @@ public partial class App : Application
             ToolTipText = "ClipboardVault — Press Win+Shift+V to open"
         };
 
-        // Context menu
         var menu = new ContextMenu();
 
         var openItem = new MenuItem { Header = "📋  Open ClipboardVault" };
@@ -124,7 +161,6 @@ public partial class App : Application
         _trayIcon.TrayLeftMouseUp += (_, _) => OnHotkeyPressed(this, EventArgs.Empty);
     }
 
-    // ── Vault window ──────────────────────────────────────────────────────────
     private void ShowVault(bool openSettings = false)
     {
         var vm = Services.GetRequiredService<VaultViewModel>();
@@ -157,7 +193,6 @@ public partial class App : Application
         };
     }
 
-    // ── Hotkey / popup ────────────────────────────────────────────────────────
     private static bool IsHotkeyRecordingInSettings()
     {
         foreach (Window window in Application.Current.Windows)
@@ -183,10 +218,13 @@ public partial class App : Application
         {
             if (_popup is null || !_popup.IsVisible)
             {
-                var popupVm = Services.GetRequiredService<PopupViewModel>();
-                ConfigurePopupViewModel(popupVm);
-                _popup ??= new PopupOverlay(popupVm);
-                await _popup.ShowAtCursorAsync();
+                using (Perf.Measure("popup.open"))
+                {
+                    var popupVm = Services.GetRequiredService<PopupViewModel>();
+                    ConfigurePopupViewModel(popupVm);
+                    _popup ??= new PopupOverlay(popupVm);
+                    await _popup.ShowAtCursorAsync();
+                }
             }
             else
             {
@@ -199,14 +237,17 @@ public partial class App : Application
     {
         Dispatcher.InvokeAsync(async () =>
         {
-            var popupVm = Services.GetRequiredService<PopupViewModel>();
-            ConfigurePopupViewModel(popupVm);
-            _popup ??= new PopupOverlay(popupVm);
-            _popup.Left = (SystemParameters.PrimaryScreenWidth - _popup.Width) / 2;
-            _popup.Top = SystemParameters.PrimaryScreenHeight * 0.3;
-            _popup.Show();
-            _popup.Activate();
-            await popupVm.LoadEntriesAsync();
+            using (Perf.Measure("popup.open"))
+            {
+                var popupVm = Services.GetRequiredService<PopupViewModel>();
+                ConfigurePopupViewModel(popupVm);
+                _popup ??= new PopupOverlay(popupVm);
+                _popup.Left = (SystemParameters.PrimaryScreenWidth - _popup.Width) / 2;
+                _popup.Top = SystemParameters.PrimaryScreenHeight * 0.3;
+                _popup.Show();
+                _popup.Activate();
+                await popupVm.LoadEntriesAsync();
+            }
         });
     }
 
@@ -215,13 +256,13 @@ public partial class App : Application
         _hotkeyService?.ReRegister(modifiers, vk);
     }
 
-    // ── Shutdown ──────────────────────────────────────────────────────────────
     private void ExitApp()
     {
         _trayIcon?.Dispose();
         _clipMonitor?.Dispose();
         _hotkeyService?.Dispose();
         _retentionTimer?.Stop();
+        Log.CloseAndFlush();
         Shutdown();
     }
 
@@ -230,10 +271,10 @@ public partial class App : Application
         _trayIcon?.Dispose();
         _clipMonitor?.Dispose();
         _hotkeyService?.Dispose();
+        Log.CloseAndFlush();
         base.OnExit(e);
     }
 
-    // ── Theme Management ──────────────────────────────────────────────────────
     public static void ApplyTheme(string theme)
     {
         var isDark = theme != "Light";
