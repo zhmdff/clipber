@@ -11,6 +11,7 @@ public class StorageService : IStorageService
     private readonly AppDbContext? _fallbackDb;
     private readonly ImageStore? _imageStore;
 
+    [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public StorageService(IDbContextFactory<AppDbContext> factory, ImageStore? imageStore = null)
     {
         _factory = factory;

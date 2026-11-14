@@ -64,8 +64,10 @@ public partial class App : Application
 
         var sc = new ServiceCollection();
         sc.AddDbContextFactory<AppDbContext>();
-        sc.AddSingleton<ImageStore>();
-        sc.AddSingleton<IStorageService, StorageService>();
+        sc.AddSingleton(sp => new ImageStore(sp.GetRequiredService<IDbContextFactory<AppDbContext>>()));
+        sc.AddSingleton<IStorageService>(sp => new StorageService(
+            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+            sp.GetRequiredService<ImageStore>()));
         sc.AddSingleton<IClipSearchService, ClipSearchService>();
         sc.AddSingleton<ExportService>();
         sc.AddSingleton<PopupViewModel>();
