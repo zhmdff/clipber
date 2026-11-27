@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 using Serilog.Formatting.Compact;
+using Wpf.Ui.Appearance;
 
 namespace Clipber;
 
@@ -279,9 +280,18 @@ public partial class App : Application
         base.OnExit(e);
     }
 
+    public static ApplicationTheme ParseTheme(string? value)
+        => value == "Dark" ? ApplicationTheme.Dark : ApplicationTheme.Light;
+
     public static void ApplyTheme(string theme)
     {
-        var isDark = theme != "Light";
+        var applicationTheme = ParseTheme(theme);
+        var isDark = applicationTheme == ApplicationTheme.Dark;
+
+        ApplicationThemeManager.Apply(applicationTheme, Wpf.Ui.Controls.WindowBackdropType.None, updateAccent: false);
+        ApplicationAccentColorManager.Apply(
+            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(isDark ? "#2DD4BF" : "#0F766E"),
+            applicationTheme);
         
         var bg = isDark ? "#18181B" : "#F5F5F4";
         var surface = isDark ? "#27272A" : "#FFFFFF";
