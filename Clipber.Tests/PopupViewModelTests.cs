@@ -144,6 +144,20 @@ public class PopupViewModelTests
     }
 
     [Fact]
+    public async Task Failed_search_leaves_nothing_for_enter_to_paste()
+    {
+        Returns(Entry(1));
+        var vm = Create();
+        await vm.LoadEntriesAsync();
+        _storage.OnSearch = _ => Task.FromException<List<ClipEntry>>(new InvalidOperationException("db"));
+
+        vm.SearchText = "other";
+        await vm.FlushPendingSearchAsync();
+
+        Assert.Null(vm.SelectedEntry);
+    }
+
+    [Fact]
     public void PreviewText_truncates_without_splitting_emoji()
     {
         var full = new string('a', 499) + "😀" + new string('b', 10000);

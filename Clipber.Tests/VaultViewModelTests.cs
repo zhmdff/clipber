@@ -209,6 +209,18 @@ public class VaultViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task OpenPreview_with_row_shows_that_row()
+    {
+        await LoadAsync();
+        _vm.IsNarrow = true;
+
+        _vm.OpenPreviewCommand.Execute(_vm.Rows[2]);
+
+        Assert.Same(_vm.Rows[2], _vm.SelectedRow);
+        Assert.True(_vm.IsPreviewOpen);
+    }
+
+    [Fact]
     public void CanHandleListKeys_false_in_settings()
     {
         Assert.True(_vm.CanHandleListKeys);

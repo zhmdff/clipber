@@ -77,6 +77,28 @@ public class VaultRenderTests : IDisposable
             WpfFixture.Snapshot(root, $"vault-{theme}-{width}");
         });
 
+    [Theory]
+    [InlineData(560, true)]
+    [InlineData(960, false)]
+    public void Rows_offer_a_preview_button_only_when_narrow(int width, bool expected) => _wpf.Invoke(() =>
+    {
+        Clipber.App.ApplyTheme("Light");
+        var window = new VaultWindow(_vm);
+
+        var root = WpfFixture.Layout(window, width, 600);
+
+        var buttons = WpfFixture.Descendants<ButtonBase>(root)
+            .Where(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Preview clip")
+            .Where(b => b.IsVisibleInTree())
+            .ToList();
+        Assert.Equal(expected, buttons.Count > 0);
+        if (expected)
+        {
+            Assert.All(buttons, b => Assert.Same(_vm.OpenPreviewCommand, b.Command));
+            Assert.All(buttons, b => Assert.IsType<ClipRowViewModel>(b.CommandParameter));
+        }
+    });
+
     [Fact]
     public void Narrow_preview_and_filter_panel_fit_minimum_size() => _wpf.Invoke(() =>
     {

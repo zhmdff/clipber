@@ -109,6 +109,9 @@ public partial class PopupViewModel : ObservableObject
             catch (Exception ex)
             {
                 Log.Error(ex, "Popup search failed");
+                // The rows belong to an older query, so Enter must not paste one of them.
+                if (generation == _loadGeneration)
+                    SelectedEntry = null;
             }
             finally
             {

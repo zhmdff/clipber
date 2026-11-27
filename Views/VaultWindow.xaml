@@ -360,11 +360,23 @@
                                     </StackPanel>
                                 </StackPanel>
 
-                                <ui:SymbolIcon Grid.Column="3" Symbol="Pin24" Filled="True" FontSize="14"
-                                               Margin="8,0,0,0" VerticalAlignment="Top"
-                                               Foreground="{DynamicResource PinBrush}"
-                                               AutomationProperties.Name="Pinned"
-                                               Visibility="{Binding IsPinned, Converter={StaticResource BoolVis}}"/>
+                                <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="8,0,0,0">
+                                    <ui:SymbolIcon Symbol="Pin24" Filled="True" FontSize="14"
+                                                   VerticalAlignment="Top"
+                                                   Foreground="{DynamicResource PinBrush}"
+                                                   AutomationProperties.Name="Pinned"
+                                                   Visibility="{Binding IsPinned, Converter={StaticResource BoolVis}}"/>
+                                    <ui:Button Appearance="Transparent" Padding="6" Margin="6,0,0,0"
+                                               VerticalAlignment="Center"
+                                               ToolTip="Preview" AutomationProperties.Name="Preview clip"
+                                               Command="{Binding DataContext.OpenPreviewCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                               CommandParameter="{Binding}"
+                                               Visibility="{Binding DataContext.IsNarrow, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource BoolVis}}">
+                                        <ui:Button.Icon>
+                                            <ui:SymbolIcon Symbol="Eye24"/>
+                                        </ui:Button.Icon>
+                                    </ui:Button>
+                                </StackPanel>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

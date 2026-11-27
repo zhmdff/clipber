@@ -76,7 +76,13 @@ public partial class VaultViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenPreview() => IsPreviewOpen = true;
+    private void OpenPreview(ClipRowViewModel? row)
+    {
+        // A click on a row button does not select the row by itself.
+        if (row is not null)
+            SelectedRow = row;
+        IsPreviewOpen = true;
+    }
 
     [RelayCommand]
     private void ClosePreview() => IsPreviewOpen = false;
