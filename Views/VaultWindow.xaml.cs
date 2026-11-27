@@ -25,8 +25,7 @@ public partial class VaultWindow : FluentWindow
         InitializeComponent();
         _vm = vm;
         DataContext = _vm;
-        _vm.Confirm = (title, msg) => Task.FromResult(
-            MessageBox.Show(msg, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes);
+        _vm.Confirm = (title, message) => Dialogs.ConfirmAsync(title, message, "Delete");
         _vm.RequestCopyAndPaste = PerformCopyAndPaste;
         Loaded += async (_, _) =>
         {
@@ -117,11 +116,11 @@ public partial class VaultWindow : FluentWindow
         try
         {
             await _vm.ExportAsync(dlg.FileName);
-            MessageBox.Show("Export complete.", "Clipber", MessageBoxButton.OK, MessageBoxImage.Information);
+            await Dialogs.ShowInfoAsync("Clipber", "Export complete.");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            await Dialogs.ShowErrorAsync("Export failed", ex.Message);
         }
     }
 

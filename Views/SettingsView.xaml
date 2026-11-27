@@ -1,69 +1,30 @@
 <UserControl x:Class="Clipber.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Background="{DynamicResource BgBrush}"
-             Foreground="{DynamicResource TextPrimary}"
-             FontFamily="Segoe UI">
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
     <UserControl.Resources>
-        <Style TargetType="Label">
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Padding" Value="0,12,0,2"/>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="16"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+
+        <Style x:Key="CardTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
         </Style>
 
-        <Style TargetType="ComboBox">
-            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="Padding" Value="8,4"/>
-        </Style>
-
-        <Style TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="Padding" Value="8,6"/>
-        </Style>
-
-        <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-
-        <Style x:Key="ActionBtn" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource PrimaryButtonBgBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryButtonFgBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="16,8"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="8"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource PrimaryButtonHoverBgBrush}"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="DangerBtn" TargetType="Button" BasedOn="{StaticResource ActionBtn}">
-            <Setter Property="Background" Value="{DynamicResource DangerButtonBgBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource DangerButtonFgBrush}"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource DangerButtonHoverBgBrush}"/>
-                </Trigger>
-            </Style.Triggers>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Margin" Value="0,12,0,4"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
     </UserControl.Resources>
 
@@ -73,144 +34,138 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TabControl Grid.Row="0" Background="Transparent" BorderThickness="0">
-            <TabControl.Resources>
-                <Style TargetType="TabItem">
-                    <Setter Property="Background" Value="Transparent"/>
-                    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-                    <Setter Property="BorderThickness" Value="0"/>
-                    <Setter Property="Padding" Value="16,10"/>
-                    <Setter Property="FontSize" Value="13"/>
-                </Style>
-            </TabControl.Resources>
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Padding="12,4,12,0">
+            <StackPanel MaxWidth="640">
 
-            <TabItem Header="General">
-                <ScrollViewer Margin="20">
+                <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <CheckBox Content="Launch at Windows startup"
-                                  IsChecked="{Binding LaunchOnStartup}"/>
-                        <Separator Background="{DynamicResource BorderBrush}" Margin="0,16"/>
+                        <TextBlock Text="General" Style="{StaticResource CardTitle}"/>
+                        <ui:ToggleSwitch Content="Launch at Windows startup" IsChecked="{Binding LaunchOnStartup}"/>
 
-                        <Label Content="THEME"/>
-                        <ComboBox SelectedValue="{Binding Theme, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Tag" Margin="0,0,0,16">
-                            <ComboBoxItem Tag="Dark" Content="Dark"/>
+                        <TextBlock Text="Theme" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox SelectedValue="{Binding Theme, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                  SelectedValuePath="Tag" AutomationProperties.Name="Theme">
                             <ComboBoxItem Tag="Light" Content="Light"/>
+                            <ComboBoxItem Tag="Dark" Content="Dark"/>
                         </ComboBox>
 
-                        <Label Content="HOTKEY (click box, then press keys)"/>
-                        <TextBox Text="{Binding HotkeyDisplay}" IsReadOnly="True"
-                                 x:Name="HotkeyTextBox"
-                                 PreviewKeyDown="HotkeyTextBox_PreviewKeyDown"
+                        <TextBlock Text="Hotkey (click the box, then press the keys)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="HotkeyTextBox"
+                                 Text="{Binding HotkeyDisplay}"
+                                 IsReadOnly="True"
                                  Cursor="Hand"
-                                 Background="{DynamicResource SurfaceBrush}"
-                                 Foreground="{DynamicResource AccentBrush}"
                                  FontWeight="SemiBold"
                                  HorizontalContentAlignment="Center"
-                                 ToolTip="Click and press your desired shortcut combination (e.g. Win+Shift+V)"/>
+                                 PreviewKeyDown="HotkeyTextBox_PreviewKeyDown"
+                                 AutomationProperties.Name="Hotkey"
+                                 ToolTip="Click and press your shortcut, for example Win+Shift+V"/>
                     </StackPanel>
-                </ScrollViewer>
-            </TabItem>
+                </Border>
 
-            <TabItem Header="Retention">
-                <ScrollViewer Margin="20">
+                <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <Label Content="RETENTION MODE"/>
+                        <TextBlock Text="Retention" Style="{StaticResource CardTitle}"/>
                         <ComboBox SelectedValue="{Binding RetentionMode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  SelectedValuePath="Tag">
+                                  SelectedValuePath="Tag" AutomationProperties.Name="Retention mode">
                             <ComboBoxItem Tag="Forever" Content="Keep forever"/>
-                            <ComboBoxItem Tag="Days"    Content="Delete after N days"/>
-                            <ComboBoxItem Tag="Count"   Content="Keep last N items"/>
+                            <ComboBoxItem Tag="Days" Content="Delete after N days"/>
+                            <ComboBoxItem Tag="Count" Content="Keep last N items"/>
                         </ComboBox>
-                        <Label Content="DAYS TO KEEP"/>
-                        <TextBox Text="{Binding RetentionDays}" Margin="0,0,0,4"/>
-                        <Label Content="MAX ITEM COUNT"/>
-                        <TextBox Text="{Binding RetentionCount}" Margin="0,0,0,16"/>
-                        <Separator Background="{DynamicResource BorderBrush}" Margin="0,4,0,16"/>
-                        <Button Content="Clear non-pinned history"
-                                Style="{StaticResource DangerBtn}"
-                                Command="{Binding ClearHistoryCommand}"
-                                HorizontalAlignment="Left"/>
+
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RetentionMode}" Value="Days">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Text="Days to keep" Style="{StaticResource FieldLabel}"/>
+                            <ui:NumberBox Value="{Binding RetentionDays, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          MaxDecimalPlaces="0" AutomationProperties.Name="Days to keep"/>
+                        </StackPanel>
+
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RetentionMode}" Value="Count">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Text="Maximum item count" Style="{StaticResource FieldLabel}"/>
+                            <ui:NumberBox Value="{Binding RetentionCount, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          MaxDecimalPlaces="0" AutomationProperties.Name="Maximum item count"/>
+                        </StackPanel>
+
+                        <ui:Button Content="Clear non-pinned history" Margin="0,16,0,0"
+                                   Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                   Command="{Binding ClearHistoryCommand}">
+                            <ui:Button.Icon><ui:SymbolIcon Symbol="Delete24"/></ui:Button.Icon>
+                        </ui:Button>
                     </StackPanel>
-                </ScrollViewer>
-            </TabItem>
+                </Border>
 
-            <TabItem Header="Excluded Apps">
-                <Grid Margin="20">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Excluded apps" Style="{StaticResource CardTitle}"/>
+                        <TextBlock Text="Clipboard content from these processes is not saved."
+                                   Style="{StaticResource FieldLabel}" Margin="0,-8,0,8"/>
+                        <ItemsControl ItemsSource="{Binding ExcludedApps}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,0,0,4">
+                                        <ui:Button DockPanel.Dock="Right" Appearance="Transparent" Padding="6"
+                                                   ToolTip="Remove" AutomationProperties.Name="Remove excluded app"
+                                                   Command="{Binding DataContext.RemoveExcludedAppCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                   CommandParameter="{Binding}">
+                                            <ui:Button.Icon><ui:SymbolIcon Symbol="Dismiss24"/></ui:Button.Icon>
+                                        </ui:Button>
+                                        <TextBlock Text="{Binding}" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ui:Button Content="Add app" Margin="0,8,0,0" Command="{Binding AddExcludedAppCommand}">
+                            <ui:Button.Icon><ui:SymbolIcon Symbol="Add24"/></ui:Button.Icon>
+                        </ui:Button>
+                    </StackPanel>
+                </Border>
 
-                    <ListBox Grid.Row="0"
-                             ItemsSource="{Binding ExcludedApps}"
-                             Background="{DynamicResource SurfaceBrush}"
-                             Foreground="{DynamicResource TextPrimary}"
-                             BorderBrush="{DynamicResource BorderBrush}">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,2">
-                                    <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
-                                    <Button Content="✕"
-                                            HorizontalAlignment="Right"
-                                            Background="Transparent"
-                                            BorderThickness="0"
-                                            Cursor="Hand"
-                                            Foreground="#F87171"
-                                            Command="{Binding DataContext.RemoveExcludedAppCommand,
-                                                RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                            CommandParameter="{Binding}"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="About" Style="{StaticResource CardTitle}"/>
+                        <TextBlock Text="Clipber" FontSize="20" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Version}" Style="{StaticResource FieldLabel}" Margin="0,4,0,0"/>
+                        <TextBlock Text=".NET 8 · WPF · SQLite" Style="{StaticResource FieldLabel}" Margin="0,2,0,0"/>
+                        <TextBlock Text="{Binding HotkeyDisplay, StringFormat={}{0} to open}" Margin="0,8,0,0"/>
+                        <TextBlock Margin="0,8,0,0">
+                            <Hyperlink NavigateUri="https://github.com/zhmdff"
+                                       RequestNavigate="GitHubLink_RequestNavigate">
+                                github.com/zhmdff
+                            </Hyperlink>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
 
-                    <Button Grid.Row="1"
-                            Content="+ Add App"
-                            Style="{StaticResource ActionBtn}"
-                            Command="{Binding AddExcludedAppCommand}"
-                            HorizontalAlignment="Left"
-                            Margin="0,10,0,0"/>
-                </Grid>
-            </TabItem>
+        <DockPanel Grid.Row="1" Margin="12,8">
+            <ui:Button DockPanel.Dock="Right" Content="Save settings" Appearance="Primary"
+                       Command="{Binding SaveCommand}">
+                <ui:Button.Icon><ui:SymbolIcon Symbol="Checkmark24"/></ui:Button.Icon>
+            </ui:Button>
+            <TextBlock Text="{Binding ValidationMessage}" VerticalAlignment="Center" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}" Margin="0,0,12,0"/>
+        </DockPanel>
 
-            <TabItem Header="Tags">
-                <StackPanel Margin="20" VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="Tag management coming in Phase 2"
-                               Foreground="{DynamicResource TextSecondary}"
-                               HorizontalAlignment="Center"/>
-                </StackPanel>
-            </TabItem>
-
-            <TabItem Header="About">
-                <StackPanel Margin="20" VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="Clipber" FontSize="22" FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimary}"
-                               HorizontalAlignment="Center"/>
-                    <TextBlock Text="Version 1.0.0"
-                               Foreground="{DynamicResource TextSecondary}"
-                               HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                    <TextBlock Text=".NET 8 · WPF · SQLite"
-                               Foreground="{DynamicResource TextSecondary}"
-                               HorizontalAlignment="Center" Margin="0,4,0,0"/>
-                    <TextBlock Text="Win+Shift+V to open"
-                               Foreground="{DynamicResource AccentBrush}"
-                               HorizontalAlignment="Center" Margin="0,14,0,0"
-                               FontWeight="SemiBold"/>
-                    <TextBlock HorizontalAlignment="Center" Margin="0,16,0,0">
-                        <Hyperlink NavigateUri="https://github.com/zhmdff"
-                                   RequestNavigate="GitHubLink_RequestNavigate">
-                            github.com/zhmdff
-                        </Hyperlink>
-                    </TextBlock>
-                </StackPanel>
-            </TabItem>
-        </TabControl>
-
-        <Border Grid.Row="1" Background="{DynamicResource HeaderBgBrush}" Padding="20,12">
-            <Button Content="Save Settings"
-                    Style="{StaticResource ActionBtn}"
-                    Command="{Binding SaveCommand}"
-                    HorizontalAlignment="Right"/>
-        </Border>
+        <ui:SnackbarPresenter x:Name="SnackbarHost" Grid.Row="0" VerticalAlignment="Bottom" Margin="12"/>
     </Grid>
 </UserControl>

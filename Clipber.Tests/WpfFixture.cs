@@ -65,7 +65,8 @@ public sealed class WpfFixture
         {
             dc.DrawRectangle((System.Windows.Media.Brush)Application.Current.FindResource("ApplicationBackgroundBrush"),
                 null, new Rect(size));
-            dc.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.None }, null, new Rect(size));
+            // Absolute viewbox: otherwise the brush re-centres whatever happens to be painted.
+            dc.DrawRectangle(new VisualBrush(root) { Viewbox = new Rect(size), ViewboxUnits = BrushMappingMode.Absolute }, null, new Rect(size));
         }
 
         var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);

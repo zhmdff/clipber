@@ -1,10 +1,10 @@
+using System.Linq;
 using System.Windows;
-using System.Windows.Input;
-using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using Wpf.Ui.Controls;
 
 namespace Clipber.Views;
 
-public partial class InputDialog : Window
+public partial class InputDialog : FluentWindow
 {
     public string Input => InputBox.Text;
 
@@ -12,16 +12,17 @@ public partial class InputDialog : Window
     {
         InitializeComponent();
         Title = title;
+        Header.Title = title;
         PromptText.Text = prompt;
-        InputBox.Focus();
+
+        var owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive && w != this);
+        if (owner is not null)
+            Owner = owner;
+        else
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+        Loaded += (_, _) => InputBox.Focus();
     }
 
     private void OK_Click(object sender, RoutedEventArgs e) => DialogResult = true;
-    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
-
-    private void InputBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter) DialogResult = true;
-        if (e.Key == Key.Escape) DialogResult = false;
-    }
 }

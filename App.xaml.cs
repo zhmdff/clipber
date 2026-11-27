@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 using Serilog.Formatting.Compact;
 using Wpf.Ui.Appearance;
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 
 namespace Clipber;
 
@@ -101,6 +102,7 @@ public partial class App : Application
         ApplyTheme(theme);
 
         BuildTrayIcon();
+        UpdateTrayToolTip(await storage.GetSettingAsync("HotkeyDisplay") ?? "Win+Shift+V");
 
         _clipMonitor = new ClipboardMonitor(Services.GetRequiredService<IStorageService>());
         await _clipMonitor.StartAsync();
@@ -128,31 +130,31 @@ public partial class App : Application
         _trayIcon = new TaskbarIcon
         {
             IconSource = new System.Windows.Media.Imaging.BitmapImage(
-                new Uri("pack://application:,,,/Assets/tray-icon.ico")),
-            ToolTipText = "ClipboardVault — Press Win+Shift+V to open"
+                new Uri("pack://application:,,,/Assets/tray-icon.ico"))
         };
 
         var menu = new ContextMenu();
 
-        var openItem = new MenuItem { Header = "📋  Open ClipboardVault" };
+        static MenuItem Item(string header, SymbolRegular symbol)
+            => new() { Header = header, Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = symbol } };
+
+        var openItem = Item("Open Clipber", SymbolRegular.Clipboard24);
         openItem.Click += (_, _) => ShowPopupAtCenter();
 
-        var vaultItem = new MenuItem { Header = "🗂  Open Vault" };
+        var vaultItem = Item("Open Vault", SymbolRegular.Archive24);
         vaultItem.Click += (_, _) => ShowVault();
 
-        var settingsItem = new MenuItem { Header = "⚙  Settings" };
+        var settingsItem = Item("Settings", SymbolRegular.Settings24);
         settingsItem.Click += (_, _) => ShowVault(openSettings: true);
 
-        var clearItem = new MenuItem { Header = "🗑  Clear History" };
+        var clearItem = Item("Clear History", SymbolRegular.Delete24);
         clearItem.Click += async (_, _) =>
         {
-            var r = MessageBox.Show("Clear all non-pinned history?", "ClipboardVault",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (r == MessageBoxResult.Yes)
+            if (await Dialogs.ConfirmAsync("Clipber", "Clear all non-pinned history? This cannot be undone.", "Clear"))
                 await Services.GetRequiredService<IStorageService>().ClearAllAsync();
         };
 
-        var exitItem = new MenuItem { Header = "✕  Exit" };
+        var exitItem = Item("Exit", SymbolRegular.SignOut24);
         exitItem.Click += (_, _) => ExitApp();
 
         menu.Items.Add(openItem);
@@ -164,6 +166,12 @@ public partial class App : Application
 
         _trayIcon.ContextMenu = menu;
         _trayIcon.TrayLeftMouseUp += (_, _) => OnHotkeyPressed(this, EventArgs.Empty);
+    }
+
+    public void UpdateTrayToolTip(string hotkey)
+    {
+        if (_trayIcon is not null)
+            _trayIcon.ToolTipText = $"Clipber — press {hotkey} to open";
     }
 
     private void ShowVault(bool openSettings = false)

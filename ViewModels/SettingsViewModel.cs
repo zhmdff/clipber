@@ -2,7 +2,6 @@ using Clipber.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
-using System.Windows;
 
 namespace Clipber.ViewModels;
 
@@ -12,16 +11,43 @@ public partial class SettingsViewModel : ObservableObject
 
     // ── General ───────────────────────────────────────────────────────────────
 
-    [ObservableProperty] private string _theme = "Dark";
+    [ObservableProperty] private string _theme = "Light";
     [ObservableProperty] private string _hotkeyDisplay = "Win+Shift+V";
-    [ObservableProperty] private string _retentionMode = "Forever";
-    [ObservableProperty] private int _retentionDays = 30;
-    [ObservableProperty] private int _retentionCount = 500;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    private string _retentionMode = "Forever";
+
+    // Nullable: an emptied number box must be visible as invalid, not silently keep the old value.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    private int? _retentionDays = 30;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ValidationMessage))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    private int? _retentionCount = 500;
+
     [ObservableProperty] private ObservableCollection<string> _excludedApps = new();
     [ObservableProperty] private bool _launchOnStartup;
 
     public uint HotkeyModifiers { get; set; } = 0x0008 | 0x0004; // Win + Shift
     public uint HotkeyKey { get; set; } = 0x56; // V
+
+    public string? ValidationMessage => RetentionMode switch
+    {
+        "Days" when RetentionDays is not >= 1 => "Enter a number of days, 1 or more.",
+        "Count" when RetentionCount is not >= 1 => "Enter an item count, 1 or more.",
+        _ => null
+    };
+
+    public string Version { get; } = $"Version {typeof(SettingsViewModel).Assembly.GetName().Version!.ToString(3)}";
+
+    public Func<string, string, Task<bool>>? Confirm { get; set; }
+    public event EventHandler? Saved;
+
+    private bool CanSave => ValidationMessage is null;
 
     private const string StartupRegKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppName = "ClipboardVault";
@@ -34,7 +60,7 @@ public partial class SettingsViewModel : ObservableObject
 
     public async Task LoadAsync()
     {
-        Theme = await _storage.GetSettingAsync("Theme") ?? "Dark";
+        Theme = await _storage.GetSettingAsync("Theme") ?? "Light";
         HotkeyDisplay = await _storage.GetSettingAsync("HotkeyDisplay") ?? "Win+Shift+V";
         HotkeyModifiers = uint.TryParse(await _storage.GetSettingAsync("HotkeyModifiers"), out var m) ? m : (0x0008 | 0x0004);
         HotkeyKey = uint.TryParse(await _storage.GetSettingAsync("HotkeyKey"), out var k) ? k : 0x56;
@@ -58,7 +84,17 @@ public partial class SettingsViewModel : ObservableObject
 
     // ── Save ─────────────────────────────────────────────────────────────────
 
-    [RelayCommand]
+    public async Task SaveRetentionAsync()
+    {
+        await _storage.SetSettingAsync("RetentionMode", RetentionMode);
+        // An invalid number never overwrites the stored one.
+        if (RetentionDays is >= 1 and var days)
+            await _storage.SetSettingAsync("RetentionDays", days.ToString()!);
+        if (RetentionCount is >= 1 and var count)
+            await _storage.SetSettingAsync("RetentionCount", count.ToString()!);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task Save()
     {
         await _storage.SetSettingAsync("Theme", Theme);
@@ -66,9 +102,7 @@ public partial class SettingsViewModel : ObservableObject
         await _storage.SetSettingAsync("HotkeyModifiers", HotkeyModifiers.ToString());
         await _storage.SetSettingAsync("HotkeyKey", HotkeyKey.ToString());
 
-        await _storage.SetSettingAsync("RetentionMode", RetentionMode);
-        await _storage.SetSettingAsync("RetentionDays", RetentionDays.ToString());
-        await _storage.SetSettingAsync("RetentionCount", RetentionCount.ToString());
+        await SaveRetentionAsync();
         await _storage.SetSettingAsync("ExcludedApps",
             System.Text.Json.JsonSerializer.Serialize(ExcludedApps.ToList()));
 
@@ -81,9 +115,10 @@ public partial class SettingsViewModel : ObservableObject
         if (Application.Current is App app)
         {
             app.ReRegisterHotkey(HotkeyModifiers, HotkeyKey);
+            app.UpdateTrayToolTip(HotkeyDisplay);
         }
 
-        MessageBox.Show("Settings saved.", "ClipboardVault", MessageBoxButton.OK, MessageBoxImage.Information);
+        Saved?.Invoke(this, EventArgs.Empty);
     }
 
     // ── Clear history ─────────────────────────────────────────────────────────
@@ -91,13 +126,8 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task ClearHistory()
     {
-        var result = MessageBox.Show(
-            "Clear all non-pinned history? This cannot be undone.",
-            "ClipboardVault",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-
-        if (result == MessageBoxResult.Yes)
+        if (Confirm is not null
+            && await Confirm("Clipber", "Clear all non-pinned history? This cannot be undone."))
             await _storage.ClearAllAsync();
     }
 
@@ -106,15 +136,12 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void AddExcludedApp()
     {
-        // Simple WPF input dialog
-        var dialog = new Views.InputDialog("Add Excluded App",
-            "Enter process name to exclude (e.g. 1Password):");
+        var dialog = new Views.InputDialog("Add excluded app",
+            "Process name to exclude (e.g. 1Password):");
 
-        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Input))
-        {
-            if (!ExcludedApps.Contains(dialog.Input))
-                ExcludedApps.Add(dialog.Input.Trim());
-        }
+        var name = dialog.ShowDialog() == true ? dialog.Input.Trim() : "";
+        if (name.Length > 0 && !ExcludedApps.Contains(name))
+            ExcludedApps.Add(name);
     }
 
     [RelayCommand]

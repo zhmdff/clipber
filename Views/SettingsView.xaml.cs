@@ -1,3 +1,4 @@
+using Clipber.Services;
 using Clipber.ViewModels;
 using System.Diagnostics;
 using System.Windows.Input;
@@ -13,7 +14,28 @@ public partial class SettingsView : UserControl
     {
         InitializeComponent();
         DataContext = App.Services?.GetService(typeof(SettingsViewModel)); // null when laid out without app startup (tests)
+
+        // The view model outlives this view, so unsubscribe on unload.
+        Loaded += (_, _) =>
+        {
+            if (DataContext is not SettingsViewModel vm) return;
+            vm.Confirm = (title, message) => Dialogs.ConfirmAsync(title, message, "Clear");
+            vm.Saved -= OnSaved;
+            vm.Saved += OnSaved;
+        };
+        Unloaded += (_, _) =>
+        {
+            if (DataContext is SettingsViewModel vm) vm.Saved -= OnSaved;
+        };
     }
+
+    private void OnSaved(object? sender, EventArgs e)
+        => new Wpf.Ui.Controls.Snackbar(SnackbarHost)
+        {
+            Title = "Settings saved",
+            Appearance = Wpf.Ui.Controls.ControlAppearance.Success,
+            Timeout = TimeSpan.FromSeconds(2)
+        }.Show();
 
     public bool IsHotkeyTextBoxFocused => HotkeyTextBox.IsFocused;
 
