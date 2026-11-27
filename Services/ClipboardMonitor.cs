@@ -61,7 +61,10 @@ public class ClipboardMonitor : IDisposable
 
         _hwndSource = new HwndSource(parameters);
         _hwndSource.AddHook(WndProc);
-        AddClipboardFormatListener(_hwndSource.Handle);
+        if (AddClipboardFormatListener(_hwndSource.Handle))
+            Log.Information("Clipboard listener started");
+        else
+            Log.Error("Clipboard listener failed with Win32 error {Error}", Marshal.GetLastWin32Error());
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

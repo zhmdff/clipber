@@ -41,6 +41,7 @@ public partial class App : Application
 
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Debug()
+            .Enrich.WithProperty("Pid", Environment.ProcessId) // a second copy writes its own file
             .WriteTo.File(new CompactJsonFormatter(), logPath, rollingInterval: RollingInterval.Day, retainedFileCountLimit: 7)
             .CreateLogger();
 
@@ -62,6 +63,10 @@ public partial class App : Application
         {
             Log.Error(args.Exception, "Unobserved task exception");
         };
+
+        Log.Information("Clipber {Version} starting from {Path} on {Os}, {OtherInstances} other instance(s) running",
+            typeof(App).Assembly.GetName().Version, Environment.ProcessPath, Environment.OSVersion.VersionString,
+            System.Diagnostics.Process.GetProcessesByName("Clipber").Length - 1);
 
         var dbPath = Path.Combine(dir, "vault.db");
 
@@ -123,6 +128,7 @@ public partial class App : Application
 
         await Services.GetRequiredService<IStorageService>().ApplyRetentionPolicyAsync();
         startupTimer.Dispose();
+        Log.Information("Startup complete");
     }
 
     private void BuildTrayIcon()
@@ -164,8 +170,16 @@ public partial class App : Application
         menu.Items.Add(new Separator());
         menu.Items.Add(exitItem);
 
+        foreach (var item in menu.Items.OfType<MenuItem>())
+            item.Click += (_, _) => Log.Information("Tray menu: {Item}", item.Header);
+
         _trayIcon.ContextMenu = menu;
-        _trayIcon.TrayLeftMouseUp += (_, _) => OnHotkeyPressed(this, EventArgs.Empty);
+        _trayIcon.TrayLeftMouseUp += (_, _) =>
+        {
+            Log.Information("Tray icon clicked");
+            OnHotkeyPressed(this, EventArgs.Empty);
+        };
+        Log.Information("Tray icon created");
     }
 
     public void UpdateTrayToolTip(string hotkey)
@@ -176,6 +190,7 @@ public partial class App : Application
 
     private void ShowVault(bool openSettings = false)
     {
+        Log.Information("Showing vault (settings: {Settings})", openSettings);
         var vm = Services.GetRequiredService<VaultViewModel>();
         vm.ShowSettings = openSettings;
 
@@ -188,8 +203,13 @@ public partial class App : Application
         }
 
         _vault = new VaultWindow(vm);
-        _vault.Closed += (_, _) => _vault = null;
+        _vault.Closed += (_, _) =>
+        {
+            _vault = null;
+            Log.Information("Vault closed");
+        };
         _vault.Show();
+        Log.Information("Vault shown");
     }
 
     private void ConfigurePopupViewModel(PopupViewModel popupVm)
@@ -219,15 +239,21 @@ public partial class App : Application
 
     private void OnVaultHotkeyPressed()
     {
+        Log.Information("Vault hotkey pressed");
         if (IsHotkeyRecordingInSettings()) return;
-        ShowVault();
+        _ = RunLogged("vault.open", () =>
+        {
+            ShowVault();
+            return Task.CompletedTask;
+        });
     }
 
     private void OnHotkeyPressed(object? sender, EventArgs e)
     {
+        Log.Information("Popup requested");
         if (IsHotkeyRecordingInSettings()) return;
 
-        Dispatcher.InvokeAsync(async () =>
+        Dispatcher.InvokeAsync(() => RunLogged("popup.toggle", async () =>
         {
             if (_popup is null || !_popup.IsVisible)
             {
@@ -242,14 +268,14 @@ public partial class App : Application
             }
             else
             {
-                _popup.Hide();
+                _popup.HidePopup("toggled");
             }
-        });
+        }));
     }
 
     private void ShowPopupAtCenter()
     {
-        Dispatcher.InvokeAsync(async () =>
+        Dispatcher.InvokeAsync(() => RunLogged("popup.open-center", async () =>
         {
             using (Perf.Measure("popup.open"))
             {
@@ -259,7 +285,20 @@ public partial class App : Application
                 _popup ??= new PopupOverlay(popupVm);
                 await _popup.ShowAtCenterAsync(visible);
             }
-        });
+        }));
+    }
+
+    /// <summary>Runs work whose task nobody awaits; without this its exceptions vanish.</summary>
+    public static async Task RunLogged(string action, Func<Task> work)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "{Action} failed", action);
+        }
     }
 
     public void ReRegisterHotkey(uint modifiers, uint vk)
@@ -269,6 +308,7 @@ public partial class App : Application
 
     private void ExitApp()
     {
+        Log.Information("Exit chosen");
         _trayIcon?.Dispose();
         _clipMonitor?.Dispose();
         _hotkeyService?.Dispose();
@@ -279,6 +319,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        Log.Information("Exiting with code {Code}", e.ApplicationExitCode);
         _trayIcon?.Dispose();
         _clipMonitor?.Dispose();
         _hotkeyService?.Dispose();
@@ -293,6 +334,7 @@ public partial class App : Application
     {
         var applicationTheme = ParseTheme(theme);
         var isDark = applicationTheme == ApplicationTheme.Dark;
+        Log.Information("Applying theme {Theme}", applicationTheme);
 
         // Accent first: open windows build brushes as the theme swaps, and would keep the old accent.
         // All shades given explicitly; the one-color overload shifts the brand teal.

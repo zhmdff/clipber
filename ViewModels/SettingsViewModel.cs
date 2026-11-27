@@ -118,6 +118,8 @@ public partial class SettingsViewModel : ObservableObject
             app.UpdateTrayToolTip(HotkeyDisplay);
         }
 
+        Serilog.Log.Information("Settings saved: theme {Theme}, hotkey {Hotkey}, retention {Retention}",
+            Theme, HotkeyDisplay, RetentionMode);
         Saved?.Invoke(this, EventArgs.Empty);
     }
 

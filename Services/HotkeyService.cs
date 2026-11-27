@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Serilog;
 
 namespace Clipber.Services;
 
@@ -62,6 +63,12 @@ public class HotkeyService : IDisposable
             if (curModule?.ModuleName != null)
             {
                 _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(curModule.ModuleName), 0);
+                var error = Marshal.GetLastWin32Error();
+                if (_hookId == IntPtr.Zero)
+                    Log.Error("Keyboard hook failed with Win32 error {Error}; hotkeys will not work", error);
+                else
+                    Log.Information("Keyboard hook installed: popup mods {Mods} key {Key}, vault mods {VaultMods} key {VaultKey}",
+                        modifiers, vk, vaultModifiers, vaultVk);
             }
         }
     }

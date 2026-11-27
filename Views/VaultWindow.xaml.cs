@@ -120,6 +120,7 @@ public partial class VaultWindow : FluentWindow
         }
         catch (Exception ex)
         {
+            Serilog.Log.Error(ex, "Export failed");
             await Dialogs.ShowErrorAsync("Export failed", ex.Message);
         }
     }

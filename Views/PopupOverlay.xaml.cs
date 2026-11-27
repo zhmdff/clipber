@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using Clipber.Models;
 using Clipber.Services;
 using Clipber.ViewModels;
+using Serilog;
 using Wpf.Ui.Controls;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using MouseButtonEventArgs = System.Windows.Input.MouseButtonEventArgs;
@@ -56,6 +57,8 @@ public partial class PopupOverlay : FluentWindow
         SearchBox.Focus();
         SearchBox.SelectAll();
         visibleTimer?.Dispose();
+        Log.Information("Popup shown at {X},{Y} in work area {WorkArea}, visible {Visible}, active {Active}",
+            position.X, position.Y, workArea.ToString(), IsVisible, IsActive);
 
         await _vm.LoadEntriesAsync();
         if (_vm.SelectedEntry is not null)
@@ -66,13 +69,20 @@ public partial class PopupOverlay : FluentWindow
     {
         // Alt+F4 only hides: App keeps and reuses this window. Shutdown ignores the cancel.
         e.Cancel = true;
-        Dispatcher.BeginInvoke(new Action(Hide));
+        Dispatcher.BeginInvoke(new Action(() => HidePopup("closing")));
         base.OnClosing(e);
     }
 
-    private void Window_Deactivated(object sender, EventArgs e) => Hide();
+    public void HidePopup(string reason)
+    {
+        if (!IsVisible) return;
+        Log.Information("Popup hidden: {Reason}", reason);
+        Hide();
+    }
 
-    private void CloseBtn_Click(object sender, RoutedEventArgs e) => Hide();
+    private void Window_Deactivated(object sender, EventArgs e) => HidePopup("lost focus");
+
+    private void CloseBtn_Click(object sender, RoutedEventArgs e) => HidePopup("close button");
 
     private async void ClipList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
@@ -111,7 +121,7 @@ public partial class PopupOverlay : FluentWindow
     {
         if (e.Key != Key.Escape) return;
         e.Handled = true;
-        Hide();
+        HidePopup("escape");
     }
 
     private async void SearchBox_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -155,7 +165,7 @@ public partial class PopupOverlay : FluentWindow
         try
         {
             await _vm.CopyCommand.ExecuteAsync(entry);
-            Hide();
+            HidePopup("paste");
             await Task.Run(async () =>
             {
                 using (Perf.Measure("paste.total"))
