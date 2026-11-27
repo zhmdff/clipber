@@ -43,6 +43,7 @@ public partial class App : Application
             .CreateLogger();
 
         Perf.Init();
+        var startupTimer = Perf.Measure("startup");
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -118,6 +119,7 @@ public partial class App : Application
         _retentionTimer.Start();
 
         await Services.GetRequiredService<IStorageService>().ApplyRetentionPolicyAsync();
+        startupTimer.Dispose();
     }
 
     private void BuildTrayIcon()
