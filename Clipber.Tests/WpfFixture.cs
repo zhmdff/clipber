@@ -88,5 +88,30 @@ public sealed class WpfFixture
     }
 }
 
+internal static class VisualTreeExtensions
+{
+    /// <summary>IsVisible is always false offscreen, so walk the Visibility values instead.</summary>
+    public static bool IsVisibleInTree(this DependencyObject element)
+    {
+        for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is UIElement { Visibility: not Visibility.Visible }) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>List content scrolls, so it may legitimately extend past the window.</summary>
+    public static bool IsInsideList(this DependencyObject element)
+    {
+        for (var node = VisualTreeHelper.GetParent(element); node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is System.Windows.Controls.ScrollViewer) return true;
+        }
+
+        return false;
+    }
+}
+
 [CollectionDefinition("Wpf")]
 public sealed class WpfCollection : ICollectionFixture<WpfFixture>;

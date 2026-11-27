@@ -29,7 +29,6 @@ public partial class VaultViewModel : ObservableObject
     public ObservableCollection<ClipRowViewModel> Rows { get; } = new();
     public ObservableCollection<SourceChipItem> SourceChips { get; } = new();
     public ObservableCollection<SourceChipItem> FilteredSourceChips { get; } = new();
-    public ObservableCollection<SourceChipItem> SelectedSourceChips { get; } = new();
     public Array SearchModes { get; } = Enum.GetValues(typeof(SearchMode));
 
     [ObservableProperty] private string _searchText = "";
@@ -37,9 +36,6 @@ public partial class VaultViewModel : ObservableObject
     [ObservableProperty] private bool _caseSensitive;
     [ObservableProperty] private string _sourceFilterText = "";
     [ObservableProperty] private string _sourceSearchText = "";
-    [ObservableProperty] private bool _isSourceDropdownOpen;
-    [ObservableProperty] private string _sourceDropdownLabel = "All sources";
-    [ObservableProperty] private bool _hasSelectedSources;
     [ObservableProperty] private ClipType? _activeTypeFilter;
     [ObservableProperty] private bool _pinnedOnly;
     [ObservableProperty] private string? _selectedTag;
@@ -57,7 +53,6 @@ public partial class VaultViewModel : ObservableObject
     [ObservableProperty] private ClipRowViewModel? _selectedRow;
     [ObservableProperty] private ObservableCollection<string> _availableTags = new();
     [ObservableProperty] private bool _showSettings;
-    [ObservableProperty] private bool _allSourcesSelected = true;
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasChecked))] private int _selectedCount;
     [ObservableProperty] private int _activeFilterCount;
@@ -608,7 +603,7 @@ public partial class VaultViewModel : ObservableObject
             SourceChips.Add(new SourceChipItem(source, selected.Contains(source)));
 
         RebuildFilteredSources();
-        SyncSourceSelectionState();
+        RebuildFilterChips();
     }
 
     [RelayCommand]
@@ -621,28 +616,11 @@ public partial class VaultViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SetTypeFilter(ClipType? type)
-    {
-        ActiveTypeFilter = type;
-    }
-
-    [RelayCommand]
-    private void ToggleSourceDropdown()
-    {
-        IsSourceDropdownOpen = !IsSourceDropdownOpen;
-        if (IsSourceDropdownOpen)
-            SourceSearchText = "";
-    }
-
-    [RelayCommand]
-    private void CloseSourceDropdown() => IsSourceDropdownOpen = false;
-
-    [RelayCommand]
     private void ClearSourceFilters()
     {
         foreach (var chip in SourceChips)
             chip.IsSelected = false;
-        SyncSourceSelectionState();
+        RebuildFilterChips();
         ScheduleSearch();
     }
 
@@ -659,7 +637,7 @@ public partial class VaultViewModel : ObservableObject
         if (chip is null) return;
 
         chip.IsSelected = !chip.IsSelected;
-        SyncSourceSelectionState();
+        RebuildFilterChips();
         ScheduleSearch();
     }
 
@@ -677,20 +655,5 @@ public partial class VaultViewModel : ObservableObject
             FilteredSourceChips.Add(chip);
     }
 
-    private void SyncSourceSelectionState()
-    {
-        SelectedSourceChips.Clear();
-        foreach (var chip in SourceChips.Where(c => c.IsSelected))
-            SelectedSourceChips.Add(chip);
 
-        RebuildFilterChips();
-        HasSelectedSources = SelectedSourceChips.Count > 0;
-        AllSourcesSelected = !HasSelectedSources;
-        SourceDropdownLabel = SelectedSourceChips.Count switch
-        {
-            0 => "All sources",
-            1 => SelectedSourceChips[0].Name,
-            _ => $"{SelectedSourceChips.Count} sources"
-        };
-    }
 }

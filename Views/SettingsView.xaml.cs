@@ -12,7 +12,7 @@ public partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
-        DataContext = App.Services.GetService(typeof(SettingsViewModel));
+        DataContext = App.Services?.GetService(typeof(SettingsViewModel)); // null when laid out without app startup (tests)
     }
 
     public bool IsHotkeyTextBoxFocused => HotkeyTextBox.IsFocused;

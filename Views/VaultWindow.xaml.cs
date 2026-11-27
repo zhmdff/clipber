@@ -1,16 +1,24 @@
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Clipber.Services;
 using Clipber.ViewModels;
+using Wpf.Ui.Appearance;
+using Wpf.Ui.Controls;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 
 namespace Clipber.Views;
 
-public partial class VaultWindow : Window
+public partial class VaultWindow : FluentWindow
 {
+    private const double NarrowBelow = 900;
+
     private readonly VaultViewModel _vm;
+    private GridLength _previewWidth = new(320);
+    private bool _sideBySide = true;
 
     public VaultWindow(VaultViewModel vm)
     {
@@ -26,6 +34,61 @@ public partial class VaultWindow : Window
             await _vm.RefreshSourcesAsync();
             await _vm.ReloadAsync();
         };
+
+        // The view model outlives this window, so both subscriptions are removed on close.
+        _vm.PropertyChanged += OnViewModelPropertyChanged;
+        ApplicationThemeManager.Changed += OnThemeChanged;
+        Closed += (_, _) =>
+        {
+            _vm.PropertyChanged -= OnViewModelPropertyChanged;
+            ApplicationThemeManager.Changed -= OnThemeChanged;
+        };
+        ApplyColumns();
+    }
+
+    private void Root_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _vm.IsNarrow = e.NewSize.Width < NarrowBelow;
+        // Keep room for the list when the filter panel is open in a short window.
+        FilterScroll.MaxHeight = Math.Max(100, e.NewSize.Height * 0.28);
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(VaultViewModel.ShowList) or nameof(VaultViewModel.ShowPreview))
+            ApplyColumns();
+    }
+
+    private void ApplyColumns()
+    {
+        if (_sideBySide)
+            _previewWidth = PreviewColumn.Width;
+        _sideBySide = !_vm.IsNarrow;
+
+        var star = new GridLength(1, GridUnitType.Star);
+        var none = new GridLength(0);
+        var previewOnly = _vm.IsNarrow && _vm.ShowPreview;
+
+        ListColumn.MinWidth = _sideBySide ? 240 : 0;
+        PreviewColumn.MinWidth = _sideBySide ? 240 : 0;
+        PreviewColumn.MaxWidth = _sideBySide ? 560 : double.PositiveInfinity;
+        ListColumn.Width = previewOnly ? none : star;
+        SplitterColumn.Width = _sideBySide ? new GridLength(8) : none;
+        PreviewColumn.Width = _sideBySide ? _previewWidth : previewOnly ? star : none;
+    }
+
+    // Theme changes reset the backdrop of the main window; put Mica back.
+    private void OnThemeChanged(ApplicationTheme theme, System.Windows.Media.Color accent)
+        => Dispatcher.BeginInvoke(() =>
+            WindowBackgroundManager.UpdateBackground(this, theme, WindowBackdropType.Mica));
+
+    private void More_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { ContextMenu: { } menu } button) return;
+        menu.DataContext = DataContext;
+        menu.PlacementTarget = button;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
     }
 
     public bool IsHotkeyTextBoxFocused => SettingsPane.IsHotkeyTextBoxFocused;
