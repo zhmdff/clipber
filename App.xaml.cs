@@ -301,73 +301,8 @@ public partial class App : Application
         var teal = Hex(isDark ? "#2DD4BF" : "#0F766E");
         ApplicationAccentColorManager.Apply(teal, teal, teal, Hex(isDark ? "#5EEAD4" : "#0D9488"));
         ApplicationThemeManager.Apply(applicationTheme, Wpf.Ui.Controls.WindowBackdropType.None, updateAccent: false);
-        
-        var bg = isDark ? "#18181B" : "#F5F5F4";
-        var surface = isDark ? "#27272A" : "#FFFFFF";
-        var border = isDark ? "#3F3F46" : "#E4E4E7";
-        var textPrimary = isDark ? "#FAFAFA" : "#18181B";
-        var textSecondary = isDark ? "#A1A1AA" : "#71717A";
-        var filterActiveBg = isDark ? "#134E4A" : "#CCFBF1";
-        var filterActiveFg = isDark ? "#5EEAD4" : "#0F766E";
-        var itemHover = isDark ? "#3F3F46" : "#F4F4F5";
-        var itemSelected = isDark ? "#3F3F46" : "#E2E8F0";
-        var headerBg = isDark ? "#09090B" : "#FAFAF9";
-        var accent = isDark ? "#2DD4BF" : "#0F766E";
-        var accentHover = isDark ? "#5EEAD4" : "#0D9488";
-        var danger = isDark ? "#F87171" : "#DC2626";
-        var mutedSurface = isDark ? "#1C1C1F" : "#FAFAF9";
 
-        var primBtnBg = isDark ? "#3F3F46" : "#F4F4F5";
-        var primBtnFg = isDark ? "#FAFAFA" : "#18181B";
-        var primBtnHover = isDark ? "#52525B" : "#E4E4E7";
-        var dangerBtnBg = isDark ? "#450A0A" : "#FEF2F2";
-        var dangerBtnFg = isDark ? "#F87171" : "#DC2626";
-        var dangerBtnHover = isDark ? "#7F1D1D" : "#FECACA";
-
-        SetResourceColor("BgBrush", bg);
-        SetResourceColor("SurfaceBrush", surface);
-        SetResourceColor("BorderBrush", border);
-        SetResourceColor("TextPrimary", textPrimary);
-        SetResourceColor("TextSecondary", textSecondary);
-        SetResourceColor("FilterActiveBgBrush", filterActiveBg);
-        SetResourceColor("FilterActiveFgBrush", filterActiveFg);
-        SetResourceColor("ItemHoverBrush", itemHover);
-        SetResourceColor("ItemSelectedBrush", itemSelected);
-        SetResourceColor("HeaderBgBrush", headerBg);
-        SetResourceColor("AccentBrush", accent);
-        SetResourceColor("AccentHoverBrush", accentHover);
-        SetResourceColor("DangerBrush", danger);
-        SetResourceColor("PinBrush", isDark ? "#EAB308" : "#CA8A04");
-        SetResourceColor("MutedSurfaceBrush", mutedSurface);
-
-        SetResourceColor("PrimaryButtonBgBrush", primBtnBg);
-        SetResourceColor("PrimaryButtonFgBrush", primBtnFg);
-        SetResourceColor("PrimaryButtonHoverBgBrush", primBtnHover);
-        SetResourceColor("DangerButtonBgBrush", dangerBtnBg);
-        SetResourceColor("DangerButtonFgBrush", dangerBtnFg);
-        SetResourceColor("DangerButtonHoverBgBrush", dangerBtnHover);
-    }
-
-    private static void SetResourceColor(string key, string hexColor)
-    {
-        var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hexColor);
-        if (Application.Current.Resources.Contains(key))
-        {
-            if (Application.Current.Resources[key] is System.Windows.Media.SolidColorBrush brush)
-            {
-                if (brush.Color != color)
-                {
-                    Application.Current.Resources[key] = new System.Windows.Media.SolidColorBrush(color);
-                }
-            }
-            else
-            {
-                Application.Current.Resources[key] = new System.Windows.Media.SolidColorBrush(color);
-            }
-        }
-        else
-        {
-            Application.Current.Resources.Add(key, new System.Windows.Media.SolidColorBrush(color));
-        }
+        Application.Current.Resources["PinBrush"] =
+            new System.Windows.Media.SolidColorBrush(Hex(isDark ? "#EAB308" : "#CA8A04"));
     }
 }

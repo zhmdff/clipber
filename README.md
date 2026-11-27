@@ -19,7 +19,7 @@
 
 ## ✨ Features
 
-- ⚡ **Instant Quick Popup (`Win + Shift + V`)**: A glassmorphic overlay appears right at your mouse cursor. Search your recent clipboard history with real-time debounce, preview contents, and copy or paste with one key.
+- ⚡ **Instant Quick Popup (`Win + Shift + V`)**: A Fluent popup appears right at your mouse cursor. Search your recent clipboard history with real-time debounce, preview contents, and copy or paste with one key.
 - 🗄️ **Comprehensive History Vault (`Win + Shift + H`)**: A dedicated management window for browsing all-time history with pagination, detailed preview, and advanced multi-mode search.
 - 🔍 **Multi-Mode Search**:
   - **Exact**: Match literal text or substrings.
@@ -121,7 +121,7 @@ Clipber
 
 - **Storage**: Entity Framework Core with SQLite database located at `%AppData%\ClipboardVault\vault.db`. Full-resolution images are stored as files under `%AppData%\ClipboardVault\images\<prefix>\<hash>.png`, with compact thumbnails in the database. Operational latency metrics and performance logs are kept locally at `%AppData%\ClipboardVault\logs\perf-<date>.json`.
 - **Hooks**: Native Win32 API hooks (`AddClipboardFormatListener`, `RegisterHotKey`) running asynchronously to ensure zero UI stutter.
-- **UI**: Modern WPF styling with dark-mode aesthetic, micro-animations, and DPI-aware positioning.
+- **UI**: WPF with the [WPF-UI](https://github.com/lepoco/wpfui) Fluent library, light and dark themes, and per-monitor DPI-aware positioning.
 
 ---
 

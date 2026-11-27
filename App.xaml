@@ -7,35 +7,11 @@
 
     <Application.Resources>
         <ResourceDictionary>
-        <ResourceDictionary.MergedDictionaries>
-            <ui:ThemesDictionary Theme="Light"/>
-            <ui:ControlsDictionary/>
-            <ResourceDictionary Source="Views/Shared.xaml"/>
-        </ResourceDictionary.MergedDictionaries>
-        <!-- Global font -->
-        <FontFamily x:Key="AppFont">Segoe UI</FontFamily>
-
-        <!-- Global Theme Brushes — Quiet utility (Light default) -->
-        <SolidColorBrush x:Key="BgBrush"          Color="#F5F5F4"/>
-        <SolidColorBrush x:Key="SurfaceBrush"     Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="BorderBrush"      Color="#E4E4E7"/>
-        <SolidColorBrush x:Key="AccentBrush"      Color="#0F766E"/>
-        <SolidColorBrush x:Key="AccentHoverBrush" Color="#0D9488"/>
-        <SolidColorBrush x:Key="TextPrimary"      Color="#18181B"/>
-        <SolidColorBrush x:Key="TextSecondary"    Color="#71717A"/>
-        <SolidColorBrush x:Key="DangerBrush"      Color="#DC2626"/>
-        <SolidColorBrush x:Key="FilterActiveBgBrush" Color="#CCFBF1"/>
-        <SolidColorBrush x:Key="FilterActiveFgBrush" Color="#0F766E"/>
-        <SolidColorBrush x:Key="ItemHoverBrush"   Color="#F4F4F5"/>
-        <SolidColorBrush x:Key="ItemSelectedBrush" Color="#E2E8F0"/>
-        <SolidColorBrush x:Key="HeaderBgBrush"    Color="#FAFAF9"/>
-        <SolidColorBrush x:Key="PrimaryButtonBgBrush" Color="#F4F4F5"/>
-        <SolidColorBrush x:Key="PrimaryButtonFgBrush" Color="#18181B"/>
-        <SolidColorBrush x:Key="PrimaryButtonHoverBgBrush" Color="#E4E4E7"/>
-        <SolidColorBrush x:Key="DangerButtonBgBrush" Color="#FEF2F2"/>
-        <SolidColorBrush x:Key="DangerButtonFgBrush" Color="#DC2626"/>
-        <SolidColorBrush x:Key="DangerButtonHoverBgBrush" Color="#FECACA"/>
-        <SolidColorBrush x:Key="MutedSurfaceBrush" Color="#FAFAF9"/>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Light"/>
+                <ui:ControlsDictionary/>
+                <ResourceDictionary Source="Views/Shared.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>
 
