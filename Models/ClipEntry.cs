@@ -1,15 +1,36 @@
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Clipber.Models;
 
-public class ClipEntry
+public class ClipEntry : ObservableObject
 {
+    private const int PreviewLength = 500;
+    private byte[]? _imageData;
+    private bool _isPinned;
+
     public int Id { get; set; }
     public string? TextContent { get; set; }
 
     [NotMapped]
-    public byte[]? ImageData { get; set; }
+    public byte[]? ImageData
+    {
+        get => _imageData;
+        set => SetProperty(ref _imageData, value);
+    }
+
+    /// <summary>Start of <see cref="TextContent"/>, so list rows never lay out huge clips.</summary>
+    [NotMapped]
+    public string? PreviewText
+    {
+        get
+        {
+            if (TextContent is null || TextContent.Length <= PreviewLength) return TextContent;
+            var cut = char.IsHighSurrogate(TextContent[PreviewLength - 1]) ? PreviewLength - 1 : PreviewLength;
+            return TextContent[..cut] + "…";
+        }
+    }
 
     public string? FilePathsJson { get; set; }
 
@@ -22,7 +43,12 @@ public class ClipEntry
 
     public ClipType Type { get; set; }
     public DateTime CopiedAt { get; set; }
-    public bool IsPinned { get; set; }
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set => SetProperty(ref _isPinned, value);
+    }
+
     public string? SourceApp { get; set; }
 
     public string? ContentHash { get; set; }

@@ -1,11 +1,13 @@
 using System.Collections.ObjectModel;
-using System.Windows;
 using Clipber.Models;
 using Clipber.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Serilog;
 
 namespace Clipber.ViewModels;
+
+public enum PopupEmptyState { None, NothingYet, NoMatches }
 
 public partial class PopupViewModel : ObservableObject
 {
@@ -29,7 +31,13 @@ public partial class PopupViewModel : ObservableObject
     [ObservableProperty]
     private bool _isLoading;
 
+    [ObservableProperty]
+    private PopupEmptyState _emptyState;
+
     private CancellationTokenSource _searchCts = new();
+    private bool _searchPending;
+    private Task _latestLoad = Task.CompletedTask;
+    private int _loadGeneration;
 
     public Action? RequestOpenVault { get; set; }
     public Action? RequestOpenSettings { get; set; }
@@ -47,16 +55,37 @@ public partial class PopupViewModel : ObservableObject
     {
         _searchCts.Cancel();
         _searchCts = new CancellationTokenSource();
-        var token = _searchCts.Token;
-
-        _ = Task.Delay(200, token).ContinueWith(async t =>
-        {
-            if (t.IsCanceled) return;
-            await Application.Current.Dispatcher.InvokeAsync(() => _ = LoadEntriesAsync());
-        }, TaskScheduler.Default);
+        _searchPending = true;
+        _ = DebounceAsync(_searchCts.Token);
     }
 
-    public async Task LoadEntriesAsync()
+    private async Task DebounceAsync(CancellationToken token)
+    {
+        try { await Task.Delay(200, token); }
+        catch (OperationCanceledException) { return; }
+        await LoadEntriesAsync();
+    }
+
+    public Task LoadEntriesAsync()
+    {
+        _searchCts.Cancel();
+        _searchPending = false;
+        return _latestLoad = LoadAsync(++_loadGeneration);
+    }
+
+    /// <summary>Completes once the list reflects the current query, so keys never act on stale rows.</summary>
+    public async Task FlushPendingSearchAsync()
+    {
+        while (true)
+        {
+            if (_searchPending) _ = LoadEntriesAsync();
+            var load = _latestLoad;
+            await load;
+            if (!_searchPending && load == _latestLoad) return;
+        }
+    }
+
+    private async Task LoadAsync(int generation)
     {
         using (Perf.Measure("search.total"))
         {
@@ -71,16 +100,31 @@ public partial class PopupViewModel : ObservableObject
                     Page = 1,
                     PageSize = 50
                 });
+                if (generation != _loadGeneration) return;
 
                 Entries = new ObservableCollection<ClipEntry>(results);
                 SelectedEntry = Entries.FirstOrDefault();
+                UpdateEmptyState();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Popup search failed");
             }
             finally
             {
-                IsLoading = false;
+                if (generation == _loadGeneration)
+                    IsLoading = false;
             }
         }
     }
+
+    private void UpdateEmptyState()
+        => EmptyState = Entries.Count > 0 ? PopupEmptyState.None
+            : string.IsNullOrWhiteSpace(SearchText) && ActiveTypeFilter is null ? PopupEmptyState.NothingYet
+            : PopupEmptyState.NoMatches;
+
+    public static bool DeleteTargetsClip(int caretIndex, int textLength, int selectionLength)
+        => selectionLength == 0 && caretIndex >= textLength;
 
     [RelayCommand]
     private async Task CopyAsync(ClipEntry? entry)
@@ -99,9 +143,9 @@ public partial class PopupViewModel : ObservableObject
     {
         entry ??= SelectedEntry;
         if (entry is null) return;
-        await _storage.PinAsync(entry.Id, !entry.IsPinned);
-        entry.IsPinned = !entry.IsPinned;
-        OnPropertyChanged(nameof(Entries));
+        var pinned = !entry.IsPinned;
+        await _storage.PinAsync(entry.Id, pinned);
+        entry.IsPinned = pinned;
     }
 
     [RelayCommand]
@@ -110,7 +154,14 @@ public partial class PopupViewModel : ObservableObject
         entry ??= SelectedEntry;
         if (entry is null) return;
         await _storage.DeleteAsync(entry.Id);
-        Entries.Remove(entry);
+        var index = Entries.IndexOf(entry);
+        if (index < 0) return;
+
+        var wasSelected = SelectedEntry == entry;
+        Entries.RemoveAt(index);
+        if (wasSelected)
+            SelectedEntry = Entries.Count == 0 ? null : Entries[Math.Min(index, Entries.Count - 1)];
+        UpdateEmptyState();
     }
 
     [RelayCommand]
