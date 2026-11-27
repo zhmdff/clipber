@@ -10,6 +10,7 @@
         <ResourceDictionary.MergedDictionaries>
             <ui:ThemesDictionary Theme="Light"/>
             <ui:ControlsDictionary/>
+            <ResourceDictionary Source="Views/Shared.xaml"/>
         </ResourceDictionary.MergedDictionaries>
         <!-- Global font -->
         <FontFamily x:Key="AppFont">Segoe UI</FontFamily>
@@ -22,7 +23,6 @@
         <SolidColorBrush x:Key="AccentHoverBrush" Color="#0D9488"/>
         <SolidColorBrush x:Key="TextPrimary"      Color="#18181B"/>
         <SolidColorBrush x:Key="TextSecondary"    Color="#71717A"/>
-        <SolidColorBrush x:Key="PinBrush"         Color="#CA8A04"/>
         <SolidColorBrush x:Key="DangerBrush"      Color="#DC2626"/>
         <SolidColorBrush x:Key="FilterActiveBgBrush" Color="#CCFBF1"/>
         <SolidColorBrush x:Key="FilterActiveFgBrush" Color="#0F766E"/>

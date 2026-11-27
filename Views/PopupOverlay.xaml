@@ -1,402 +1,254 @@
-<Window x:Class="Clipber.Views.PopupOverlay"
+<ui:FluentWindow x:Class="Clipber.Views.PopupOverlay"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-        xmlns:vm="clr-namespace:Clipber.ViewModels"
-        xmlns:conv="clr-namespace:Clipber.Converters"
-        xmlns:models="clr-namespace:Clipber.Models"
-        WindowStyle="None"
-        AllowsTransparency="True"
-        Background="Transparent"
+        xmlns:views="clr-namespace:Clipber.Views"
+        Title="Clipber"
+        ExtendsContentIntoTitleBar="True"
+        WindowBackdropType="None"
+        WindowCornerPreference="Round"
+        ResizeMode="CanResize"
         Topmost="True"
         ShowInTaskbar="False"
         Width="480"
         Height="550"
-        MinHeight="150"
-        MinWidth="300"
+        MinWidth="340"
+        MinHeight="240"
+        Background="{DynamicResource ApplicationBackgroundBrush}"
         Deactivated="Window_Deactivated"
+        PreviewKeyDown="Window_PreviewKeyDown"
         MouseLeftButtonDown="Window_MouseLeftButtonDown">
 
-    <WindowChrome.WindowChrome>
-        <WindowChrome GlassFrameThickness="0" CornerRadius="0" CaptionHeight="0" ResizeBorderThickness="6"/>
-    </WindowChrome.WindowChrome>
-
-    <Window.Resources>
-        <conv:ClipTypeToIconConverter x:Key="TypeIcon"/>
-        <conv:BoolToVisibilityConverter x:Key="BoolVis"/>
-        <conv:BoolToVisibilityConverter x:Key="InvBoolVis" Invert="True"/>
-        <conv:TimeAgoConverter x:Key="TimeAgo"/>
-        <conv:BytesToImageConverter x:Key="BytesToImg"/>
-
-        <!-- Filter button style -->
-        <Style x:Key="FilterBtn" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="10,5"/>
-            <Setter Property="Margin" Value="0,0,4,0"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                CornerRadius="6" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ItemHoverBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="FilterBtnActive" TargetType="Button" BasedOn="{StaticResource FilterBtn}">
-            <Setter Property="Background" Value="{DynamicResource FilterActiveBgBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource FilterActiveFgBrush}"/>
-        </Style>
-
-        <!-- Icon button (gear, close, pin, delete) -->
-        <Style x:Key="IconBtn" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Width" Value="28"/>
-            <Setter Property="Height" Value="28"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                CornerRadius="6">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BorderBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- List item style -->
-        <Style x:Key="EntryItem" TargetType="ListBoxItem">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="Margin" Value="0"/>
+    <ui:FluentWindow.Resources>
+        <Style x:Key="EntryItem" TargetType="ListBoxItem" BasedOn="{StaticResource ClipRowItem}">
             <EventSetter Event="PreviewMouseLeftButtonDown" Handler="ListBoxItem_PreviewMouseLeftButtonDown"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
-                                CornerRadius="8" Margin="4,2">
-                            <ContentPresenter/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ItemHoverBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ItemSelectedBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
         </Style>
 
-        <!-- Scrollbar style -->
-        <Style TargetType="ScrollBar">
-            <Setter Property="Width" Value="6"/>
-            <Setter Property="Background" Value="Transparent"/>
+        <!-- Row actions appear on hover or selection; Hidden keeps the text from reflowing -->
+        <Style x:Key="RowActions" TargetType="StackPanel">
+            <Setter Property="Visibility" Value="Hidden"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
-    </Window.Resources>
+    </ui:FluentWindow.Resources>
 
-    <!-- Main container -->
-    <Border CornerRadius="12" ClipToBounds="True">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.28" Color="#000000"/>
-        </Border.Effect>
-        <Border Background="{DynamicResource BgBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="1"
-                CornerRadius="12">
+    <Grid Margin="12,12,12,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>   <!-- Search and window actions -->
+            <RowDefinition Height="Auto"/>   <!-- Type filters -->
+            <RowDefinition Height="*"/>      <!-- List -->
+            <RowDefinition Height="Auto"/>   <!-- Status -->
+        </Grid.RowDefinitions>
 
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>   <!-- Drag handle -->
-                    <RowDefinition Height="Auto"/>   <!-- Search bar -->
-                    <RowDefinition Height="Auto"/>   <!-- Filter tabs -->
-                    <RowDefinition Height="Auto"/>   <!-- Separator -->
-                    <RowDefinition Height="*"/>      <!-- List -->
-                    <RowDefinition Height="Auto"/>   <!-- Status / loading -->
-                </Grid.RowDefinitions>
+        <Grid Grid.Row="0" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
 
-                <!-- ── Row 0: Drag Handle Bar ────────────────────────────────── -->
-                <Border Grid.Row="0" Background="{DynamicResource HeaderBgBrush}" Height="16" Cursor="SizeAll">
-                    <Border Width="36" Height="3" CornerRadius="1.5"
-                            Background="{DynamicResource BorderBrush}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
+            <ui:TextBox Grid.Column="0"
+                        x:Name="SearchBox"
+                        Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                        PlaceholderText="Search clipboard…"
+                        ClearButtonEnabled="False"
+                        AutomationProperties.Name="Search clipboard"
+                        PreviewKeyDown="SearchBox_PreviewKeyDown">
+                <ui:TextBox.Icon>
+                    <ui:SymbolIcon Symbol="Search24"/>
+                </ui:TextBox.Icon>
+            </ui:TextBox>
 
-                <!-- ── Row 1: Search + controls ──────────────────────────────── -->
-                <Grid Grid.Row="1" Margin="12,8,12,6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+            <ToggleButton Grid.Column="1"
+                          IsChecked="{Binding RegexMode}"
+                          Content=".*"
+                          FontFamily="Consolas"
+                          Margin="6,0,0,0"
+                          Padding="8,5"
+                          MinWidth="0"
+                          ToolTip="Regex mode"
+                          AutomationProperties.Name="Regex mode"/>
 
-                    <TextBlock Grid.Column="0" Text="⌕" FontSize="14"
-                               VerticalAlignment="Center" Margin="0,0,8,0"
-                               Foreground="{DynamicResource TextSecondary}"/>
+            <ui:Button Grid.Column="2" Appearance="Transparent" Margin="4,0,0,0" Padding="7"
+                       Command="{Binding OpenVaultCommand}"
+                       ToolTip="Open Vault" AutomationProperties.Name="Open Vault">
+                <ui:Button.Icon>
+                    <ui:SymbolIcon Symbol="Archive24"/>
+                </ui:Button.Icon>
+            </ui:Button>
 
-                    <TextBox Grid.Column="1"
-                             x:Name="SearchBox"
-                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             Foreground="{DynamicResource TextPrimary}"
-                             CaretBrush="{DynamicResource AccentBrush}"
-                             FontSize="14"
-                             FontFamily="Segoe UI"
-                             VerticalAlignment="Center"
-                             KeyDown="SearchBox_KeyDown">
-                        <TextBox.Style>
-                            <Style TargetType="TextBox">
-                                <Style.Triggers>
-                                    <Trigger Property="Text" Value="">
-                                        <Setter Property="Background">
-                                            <Setter.Value>
-                                                <VisualBrush Stretch="None" AlignmentX="Left">
-                                                    <VisualBrush.Visual>
-                                                        <TextBlock Text="Search clipboard…"
-                                                                   Foreground="{DynamicResource TextSecondary}"
-                                                                   Opacity="0.5"
-                                                                   FontSize="14"
-                                                                   FontFamily="Segoe UI"/>
-                                                    </VisualBrush.Visual>
-                                                </VisualBrush>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBox.Style>
-                    </TextBox>
+            <ui:Button Grid.Column="3" Appearance="Transparent" Padding="7"
+                       Command="{Binding OpenSettingsCommand}"
+                       ToolTip="Settings" AutomationProperties.Name="Settings">
+                <ui:Button.Icon>
+                    <ui:SymbolIcon Symbol="Settings24"/>
+                </ui:Button.Icon>
+            </ui:Button>
 
-                    <!-- Regex toggle -->
-                    <ToggleButton Grid.Column="2"
-                                  IsChecked="{Binding RegexMode}"
-                                  Content=".*"
-                                  ToolTip="Regex mode"
-                                  Margin="4,0"
-                                  Padding="6,2"
-                                  FontSize="11"
-                                  FontFamily="Consolas"
-                                  Cursor="Hand"
-                                  Foreground="{DynamicResource TextSecondary}"
-                                  Background="Transparent"
-                                  BorderThickness="1"
-                                  BorderBrush="{DynamicResource BorderBrush}">
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton">
-                                <Style.Triggers>
-                                    <Trigger Property="IsChecked" Value="True">
-                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
+            <ui:Button Grid.Column="4" Appearance="Transparent" Padding="7"
+                       Click="CloseBtn_Click"
+                       ToolTip="Close" AutomationProperties.Name="Close">
+                <ui:Button.Icon>
+                    <ui:SymbolIcon Symbol="Dismiss24"/>
+                </ui:Button.Icon>
+            </ui:Button>
+        </Grid>
 
-                    <Button Grid.Column="3"
-                            Style="{StaticResource IconBtn}"
-                            Content="🗂"
-                            ToolTip="Open Vault"
-                            Command="{Binding OpenVaultCommand}"/>
+        <views:TypeFilterBar Grid.Row="1" Margin="0,0,0,4"
+                             SelectedType="{Binding ActiveTypeFilter}"/>
 
-                    <!-- Settings -->
-                    <Button Grid.Column="4"
-                            Style="{StaticResource IconBtn}"
-                            Content="⚙"
-                            ToolTip="Settings"
-                            Command="{Binding OpenSettingsCommand}"/>
+        <ListBox Grid.Row="2"
+                 x:Name="ClipList"
+                 ItemsSource="{Binding Entries}"
+                 SelectedItem="{Binding SelectedEntry}"
+                 Background="Transparent"
+                 BorderThickness="0"
+                 AutomationProperties.Name="Clipboard history"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 ScrollViewer.CanContentScroll="True"
+                 VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling"
+                 VirtualizingPanel.ScrollUnit="Pixel"
+                 ItemContainerStyle="{StaticResource EntryItem}"
+                 MouseDoubleClick="ClipList_MouseDoubleClick">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel/>
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
 
-                    <!-- Close -->
-                    <Button Grid.Column="5"
-                            Style="{StaticResource IconBtn}"
-                            Content="✕"
-                            ToolTip="Close"
-                            Click="CloseBtn_Click"/>
-                </Grid>
-
-                <!-- ── Row 2: Type filter tabs ──────────────────────────────── -->
-                <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto"
-                               VerticalScrollBarVisibility="Disabled"
-                               Margin="8,0,8,6">
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
-                        <Button Content="All"    Click="FilterAll_Click"    x:Name="BtnAll"    Style="{StaticResource FilterBtnActive}"/>
-                        <Button Content="URL"  Click="FilterUrl_Click"    x:Name="BtnUrl"    Style="{StaticResource FilterBtn}"/>
-                        <Button Content="Email" Click="FilterEmail_Click"  x:Name="BtnEmail"  Style="{StaticResource FilterBtn}"/>
-                        <Button Content="Code"  Click="FilterCode_Click"   x:Name="BtnCode"   Style="{StaticResource FilterBtn}"/>
-                        <Button Content="Image" Click="FilterImage_Click"  x:Name="BtnImage"  Style="{StaticResource FilterBtn}"/>
-                        <Button Content="File"  Click="FilterFile_Click"   x:Name="BtnFile"   Style="{StaticResource FilterBtn}"/>
-                        <Button Content="Text"  Click="FilterText_Click"   x:Name="BtnText"   Style="{StaticResource FilterBtn}"/>
-                    </StackPanel>
-                </ScrollViewer>
-
-                <!-- ── Row 3: Separator ──────────────────────────────────────────────── -->
-                <Border Grid.Row="3" Height="1" Background="{DynamicResource BorderBrush}" Margin="12,0"/>
-
-                <!-- ── Row 4: Clipboard list ──────────────────────────────────── -->
-                <ListBox Grid.Row="4"
-                          x:Name="ClipList"
-                          ItemsSource="{Binding Entries}"
-                          SelectedItem="{Binding SelectedEntry}"
-                          Background="Transparent"
-                          BorderThickness="0"
-                          Padding="4,4"
-                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                          ScrollViewer.CanContentScroll="True"
-                          VirtualizingPanel.IsVirtualizing="True"
-                          VirtualizingPanel.VirtualizationMode="Recycling"
-                          ItemContainerStyle="{StaticResource EntryItem}"
-                          MouseDoubleClick="ClipList_MouseDoubleClick">
-
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="28"/>   <!-- icon -->
-                                    <ColumnDefinition Width="*"/>    <!-- content -->
-                                    <ColumnDefinition Width="Auto"/> <!-- actions -->
-                                </Grid.ColumnDefinitions>
-
-                                <!-- Type icon -->
-                                <ui:SymbolIcon Grid.Column="0"
-                                           Symbol="{Binding Type, Converter={StaticResource TypeIcon}}"
-                                           FontSize="16"
-                                           VerticalAlignment="Top"
-                                           Margin="0,2,0,0"/>
-
-                                <!-- Content area -->
-                                <StackPanel Grid.Column="1" Margin="4,0">
-                                    <!-- Image thumbnail -->
-                                    <Image Source="{Binding Thumbnail, Converter={StaticResource BytesToImg}, ConverterParameter=160}"
-                                           MaxHeight="80" MaxWidth="300"
-                                           Stretch="Uniform"
-                                           HorizontalAlignment="Left"
-                                           Margin="0,0,0,4"
-                                           Visibility="{Binding Thumbnail, Converter={StaticResource BoolVis}}"/>
-
-                                    <!-- Text preview -->
-                                    <TextBlock Text="{Binding TextContent}"
-                                               Foreground="{DynamicResource TextPrimary}"
-                                               FontSize="13"
-                                               FontFamily="Segoe UI"
-                                               MaxHeight="60"
-                                               TextWrapping="Wrap"
-                                               TextTrimming="CharacterEllipsis"
-                                               Visibility="{Binding TextContent, Converter={StaticResource BoolVis}}"/>
-
-                                    <!-- Meta row: source app + time -->
-                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                        <TextBlock Text="{Binding SourceApp}"
-                                                   Foreground="{DynamicResource TextSecondary}"
-                                                   FontSize="11"
-                                                   Visibility="{Binding SourceApp, Converter={StaticResource BoolVis}}"/>
-                                        <TextBlock Text=" · "
-                                                   Foreground="{DynamicResource TextSecondary}"
-                                                   FontSize="11"
-                                                   Visibility="{Binding SourceApp, Converter={StaticResource BoolVis}}"/>
-                                        <TextBlock Text="{Binding CopiedAt, Converter={StaticResource TimeAgo}}"
-                                                   Foreground="{DynamicResource TextSecondary}"
-                                                   FontSize="11"/>
-                                        <!-- Pin indicator -->
-                                        <TextBlock Text=" 📌" FontSize="11"
-                                                   Visibility="{Binding IsPinned, Converter={StaticResource BoolVis}}"/>
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <!-- Action buttons -->
-                                <StackPanel Grid.Column="2" Orientation="Horizontal"
-                                             VerticalAlignment="Center">
-                                    <Button Style="{StaticResource IconBtn}"
-                                             Content="📌"
-                                             ToolTip="Pin"
-                                             Command="{Binding DataContext.PinCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                             CommandParameter="{Binding}"/>
-                                    <Button Style="{StaticResource IconBtn}"
-                                             Content="🗑"
-                                             ToolTip="Delete"
-                                             Foreground="{DynamicResource DangerBrush}"
-                                             Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                             CommandParameter="{Binding}"/>
-                                </StackPanel>
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-
-                    <!-- Empty state -->
-                    <ListBox.Style>
-                        <Style TargetType="ListBox">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Entries.Count}" Value="0">
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate>
-                                                <StackPanel HorizontalAlignment="Center"
-                                                            VerticalAlignment="Center"
-                                                            Margin="0,24">
-                                                    <TextBlock Text="Nothing here yet"
-                                                               Foreground="{DynamicResource TextSecondary}"
-                                                               FontSize="14"
-                                                               HorizontalAlignment="Center"/>
-                                                    <TextBlock Text="Copy something to get started"
-                                                               Foreground="{DynamicResource TextSecondary}"
-                                                               Opacity="0.7"
-                                                               FontSize="12"
-                                                               HorizontalAlignment="Center"
-                                                               Margin="0,6,0,0"/>
-                                                </StackPanel>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ListBox.Style>
-                </ListBox>
-
-                <!-- ── Row 5: Status bar ──────────────────────────────────────── -->
-                <Border Grid.Row="5" Background="{DynamicResource HeaderBgBrush}" CornerRadius="0,0,12,12"
-                        Padding="12,7">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
                     <Grid>
-                        <TextBlock Text="{Binding Entries.Count, StringFormat={}{0} items}"
-                                   Foreground="{DynamicResource TextSecondary}"
-                                   FontSize="11"
-                                   HorizontalAlignment="Left"/>
-                        <TextBlock Text="Enter paste · ↑↓ move · Del delete"
-                                   Foreground="{DynamicResource TextSecondary}"
-                                   Opacity="0.65"
-                                   FontSize="11"
-                                   HorizontalAlignment="Right"/>
-                    </Grid>
-                </Border>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="28"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
 
-            </Grid>
-        </Border>
-    </Border>
-</Window>
+                        <ui:SymbolIcon Grid.Column="0"
+                                       Symbol="{Binding Type, Converter={StaticResource TypeIcon}}"
+                                       FontSize="18"
+                                       VerticalAlignment="Top"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+
+                        <StackPanel Grid.Column="1" Margin="4,0">
+                            <Image Source="{Binding Thumbnail, Converter={StaticResource BytesToImg}, ConverterParameter=160}"
+                                   MaxHeight="80" MaxWidth="300"
+                                   Stretch="Uniform" StretchDirection="DownOnly"
+                                   HorizontalAlignment="Left"
+                                   Margin="0,0,0,4"
+                                   Visibility="{Binding Thumbnail, Converter={StaticResource BoolVis}}"/>
+
+                            <TextBlock Text="{Binding PreviewText}"
+                                       Style="{StaticResource ClipText}"
+                                       MaxHeight="54"
+                                       Visibility="{Binding PreviewText, Converter={StaticResource BoolVis}}"/>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                <ui:SymbolIcon Symbol="Pin24" Filled="True" FontSize="12" Margin="0,0,4,0"
+                                               Foreground="{DynamicResource PinBrush}"
+                                               AutomationProperties.Name="Pinned"
+                                               Visibility="{Binding IsPinned, Converter={StaticResource BoolVis}}"/>
+                                <TextBlock Text="{Binding SourceApp, StringFormat={}{0} ·}" Margin="0,0,4,0"
+                                           Style="{StaticResource ClipMeta}"
+                                           Visibility="{Binding SourceApp, Converter={StaticResource BoolVis}}"/>
+                                <TextBlock Text="{Binding CopiedAt, Converter={StaticResource TimeAgo}}"
+                                           Style="{StaticResource ClipMeta}"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
+                                    Style="{StaticResource RowActions}">
+                            <ui:Button Appearance="Transparent" Padding="6"
+                                       Command="{Binding DataContext.PinCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                       CommandParameter="{Binding}">
+                                <ui:Button.Style>
+                                    <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                        <Setter Property="ToolTip" Value="Pin"/>
+                                        <Setter Property="AutomationProperties.Name" Value="Pin"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                <Setter Property="ToolTip" Value="Unpin"/>
+                                                <Setter Property="AutomationProperties.Name" Value="Unpin"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:Button.Style>
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon>
+                                        <ui:SymbolIcon.Style>
+                                            <Style TargetType="ui:SymbolIcon">
+                                                <Setter Property="Symbol" Value="Pin24"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                        <Setter Property="Symbol" Value="PinOff24"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ui:SymbolIcon.Style>
+                                    </ui:SymbolIcon>
+                                </ui:Button.Icon>
+                            </ui:Button>
+                            <ui:Button Appearance="Transparent" Padding="6"
+                                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                       ToolTip="Delete" AutomationProperties.Name="Delete"
+                                       Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                       CommandParameter="{Binding}">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="Delete24"/>
+                                </ui:Button.Icon>
+                            </ui:Button>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <StackPanel Grid.Row="2" VerticalAlignment="Center" IsHitTestVisible="False">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding EmptyState}" Value="NothingYet">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <TextBlock Text="Nothing copied yet" Style="{StaticResource EmptyTitle}"/>
+            <TextBlock Text="Copy something to get started" Style="{StaticResource EmptyHint}"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" VerticalAlignment="Center" IsHitTestVisible="False">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding EmptyState}" Value="NoMatches">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <TextBlock Text="No matches" Style="{StaticResource EmptyTitle}"/>
+            <TextBlock Text="Try another search or type filter" Style="{StaticResource EmptyHint}"/>
+        </StackPanel>
+
+        <DockPanel Grid.Row="3" Margin="2,6,2,0">
+            <TextBlock Text="{Binding Entries.Count, StringFormat={}{0} items}"
+                       Style="{StaticResource ClipMeta}" DockPanel.Dock="Left" Margin="0,0,12,0"/>
+            <TextBlock Text="Enter paste · ↑↓ move · Del delete · Esc close"
+                       Style="{StaticResource ClipMeta}"
+                       TextTrimming="CharacterEllipsis" HorizontalAlignment="Right"/>
+        </DockPanel>
+    </Grid>
+</ui:FluentWindow>

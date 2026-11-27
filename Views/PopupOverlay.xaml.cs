@@ -1,16 +1,23 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using Clipber.Models;
 using Clipber.Services;
 using Clipber.ViewModels;
+using Wpf.Ui.Controls;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using MouseButtonEventArgs = System.Windows.Input.MouseButtonEventArgs;
+using Point = System.Drawing.Point;
+using Rectangle = System.Drawing.Rectangle;
+using Screen = System.Windows.Forms.Screen;
 
 namespace Clipber.Views;
 
-public partial class PopupOverlay : Window
+public partial class PopupOverlay : FluentWindow
 {
     private readonly PopupViewModel _vm;
+    private bool _pasting;
 
     public PopupOverlay(PopupViewModel viewModel)
     {
@@ -19,73 +26,58 @@ public partial class PopupOverlay : Window
         DataContext = _vm;
     }
 
-    public async Task ShowAtCursorAsync()
+    /// <param name="visibleTimer">Disposed as soon as the window is on screen.</param>
+    public Task ShowAtCursorAsync(IDisposable? visibleTimer = null)
     {
-        PositionNearCursor();
+        var cursor = System.Windows.Forms.Cursor.Position;
+        return ShowAsync(cursor, Screen.FromPoint(cursor).WorkingArea, visibleTimer);
+    }
 
-        Opacity = 0;
+    public Task ShowAtCenterAsync(IDisposable? visibleTimer = null)
+    {
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        var scale = PopupPlacement.ScaleAt(new Point(area.Left, area.Top));
+        var anchor = new Point(
+            area.Left + (area.Width - (int)(Width * scale)) / 2,
+            area.Top + (int)(area.Height * 0.3));
+        return ShowAsync(anchor, area, visibleTimer);
+    }
+
+    private async Task ShowAsync(Point anchor, Rectangle workArea, IDisposable? visibleTimer)
+    {
+        var handle = new WindowInteropHelper(this).EnsureHandle();
+        var position = PopupPlacement.Place(anchor, workArea, PopupPlacement.ScaleAt(anchor), Width, Height);
+
+        // Show first with the previous results; moving again covers a DPI change between monitors.
+        PopupPlacement.Move(handle, position);
         Show();
+        PopupPlacement.Move(handle, position);
         Activate();
         SearchBox.Focus();
         SearchBox.SelectAll();
+        visibleTimer?.Dispose();
 
         await _vm.LoadEntriesAsync();
-
-        var anim = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120));
-        var slideAnim = new System.Windows.Media.Animation.ThicknessAnimation(
-            new Thickness(0, 8, 0, -8), new Thickness(0),
-            TimeSpan.FromMilliseconds(120));
-        BeginAnimation(OpacityProperty, anim);
-        ((System.Windows.Controls.Grid)((System.Windows.Controls.Border)Content).Child).BeginAnimation(
-            MarginProperty, slideAnim);
+        if (_vm.SelectedEntry is not null)
+            ClipList.ScrollIntoView(_vm.SelectedEntry);
     }
 
-    private void PositionNearCursor()
+    protected override void OnClosing(CancelEventArgs e)
     {
-        var pos = System.Windows.Forms.Cursor.Position;
-        var screen = System.Windows.Forms.Screen.FromPoint(pos);
-        var workArea = screen.WorkingArea;
-
-        var source = PresentationSource.FromVisual(this);
-        double dpiX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-        double dpiY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
-
-        double x = pos.X / dpiX;
-        double y = pos.Y / dpiY;
-
-        x = Math.Min(x, (workArea.Right / dpiX) - Width - 16);
-        y = Math.Min(y, (workArea.Bottom / dpiY) - Height - 16);
-        x = Math.Max(x, workArea.Left / dpiX + 8);
-        y = Math.Max(y, workArea.Top / dpiY + 8);
-
-        Left = x;
-        Top = y;
+        // Alt+F4 only hides: App keeps and reuses this window. Shutdown ignores the cancel.
+        e.Cancel = true;
+        Dispatcher.BeginInvoke(new Action(Hide));
+        base.OnClosing(e);
     }
 
-    private void Window_Deactivated(object sender, EventArgs e)
-    {
-        HidePopup();
-    }
+    private void Window_Deactivated(object sender, EventArgs e) => Hide();
 
-    private void CloseBtn_Click(object sender, RoutedEventArgs e)
-    {
-        HidePopup();
-    }
-
-    private void HidePopup()
-    {
-        var anim = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(80));
-        anim.Completed += (_, _) => Hide();
-        BeginAnimation(OpacityProperty, anim);
-    }
+    private void CloseBtn_Click(object sender, RoutedEventArgs e) => Hide();
 
     private async void ClipList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (_vm.SelectedEntry is not null)
-        {
-            await _vm.CopyCommand.ExecuteAsync(_vm.SelectedEntry);
-            HidePopupAndPaste();
-        }
+            await PasteAsync(_vm.SelectedEntry);
     }
 
     private async void ListBoxItem_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -101,10 +93,9 @@ public partial class PopupOverlay : Window
 
         if (sender is System.Windows.Controls.ListBoxItem item && item.DataContext is ClipEntry entry)
         {
-            _vm.SelectedEntry = entry;
-            await _vm.CopyCommand.ExecuteAsync(entry);
-            HidePopupAndPaste();
             e.Handled = true;
+            _vm.SelectedEntry = entry;
+            await PasteAsync(entry);
         }
     }
 
@@ -116,71 +107,67 @@ public partial class PopupOverlay : Window
         }
     }
 
-    private void HidePopupAndPaste()
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        HidePopup();
-        Task.Run(async () =>
-        {
-            using (Perf.Measure("paste.total"))
-            {
-                await Task.Delay(100);
-                await Application.Current.Dispatcher.InvokeAsync(PasteSimulator.Paste);
-            }
-        });
+        if (e.Key != Key.Escape) return;
+        e.Handled = true;
+        Hide();
     }
 
-    private async void SearchBox_KeyDown(object sender, KeyEventArgs e)
+    private async void SearchBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         switch (e.Key)
         {
-            case Key.Escape:
-                HidePopup();
-                e.Handled = true;
-                break;
-
             case Key.Down:
+                e.Handled = true;
                 _vm.SelectNext();
                 ClipList.ScrollIntoView(_vm.SelectedEntry);
-                e.Handled = true;
                 break;
 
             case Key.Up:
+                e.Handled = true;
                 _vm.SelectPrev();
                 ClipList.ScrollIntoView(_vm.SelectedEntry);
-                e.Handled = true;
                 break;
 
             case Key.Enter:
-                if (_vm.SelectedEntry is not null)
-                {
-                    await _vm.CopyCommand.ExecuteAsync(_vm.SelectedEntry);
-                    HidePopupAndPaste();
-                }
                 e.Handled = true;
+                await _vm.FlushPendingSearchAsync();
+                if (IsVisible && _vm.SelectedEntry is not null)
+                    await PasteAsync(_vm.SelectedEntry);
                 break;
 
-            case Key.Delete:
-                if (_vm.SelectedEntry is not null)
-                    _ = _vm.DeleteCommand.ExecuteAsync(_vm.SelectedEntry);
+            // With text after the caret, Delete edits the search box instead.
+            case Key.Delete when PopupViewModel.DeleteTargetsClip(
+                    SearchBox.CaretIndex, SearchBox.Text.Length, SearchBox.SelectionLength):
                 e.Handled = true;
+                await _vm.FlushPendingSearchAsync();
+                if (IsVisible && _vm.SelectedEntry is not null)
+                    await _vm.DeleteCommand.ExecuteAsync(_vm.SelectedEntry);
                 break;
         }
     }
 
-    private void SetFilter(ClipType? type, System.Windows.Controls.Button active)
+    private async Task PasteAsync(ClipEntry entry)
     {
-        foreach (var btn in new[] { BtnAll, BtnUrl, BtnEmail, BtnCode, BtnImage, BtnFile, BtnText })
-            btn.Style = (Style)Resources["FilterBtn"];
-
-        active.Style = (Style)Resources["FilterBtnActive"];
-        _vm.SetTypeFilterCommand.Execute(type);
+        if (_pasting) return;
+        _pasting = true;
+        try
+        {
+            await _vm.CopyCommand.ExecuteAsync(entry);
+            Hide();
+            await Task.Run(async () =>
+            {
+                using (Perf.Measure("paste.total"))
+                {
+                    await Task.Delay(100);
+                    await Application.Current.Dispatcher.InvokeAsync(PasteSimulator.Paste);
+                }
+            });
+        }
+        finally
+        {
+            _pasting = false;
+        }
     }
-
-    private void FilterAll_Click(object s, RoutedEventArgs e)   => SetFilter(null, BtnAll);
-    private void FilterUrl_Click(object s, RoutedEventArgs e)   => SetFilter(ClipType.Url, BtnUrl);
-    private void FilterEmail_Click(object s, RoutedEventArgs e) => SetFilter(ClipType.Email, BtnEmail);
-    private void FilterCode_Click(object s, RoutedEventArgs e)  => SetFilter(ClipType.Code, BtnCode);
-    private void FilterImage_Click(object s, RoutedEventArgs e) => SetFilter(ClipType.Image, BtnImage);
-    private void FilterFile_Click(object s, RoutedEventArgs e)  => SetFilter(ClipType.FilePath, BtnFile);
-    private void FilterText_Click(object s, RoutedEventArgs e)  => SetFilter(ClipType.Text, BtnText);
 }

@@ -225,10 +225,11 @@ public partial class App : Application
             {
                 using (Perf.Measure("popup.open"))
                 {
+                    var visible = Perf.Measure("popup.visible");
                     var popupVm = Services.GetRequiredService<PopupViewModel>();
                     ConfigurePopupViewModel(popupVm);
                     _popup ??= new PopupOverlay(popupVm);
-                    await _popup.ShowAtCursorAsync();
+                    await _popup.ShowAtCursorAsync(visible);
                 }
             }
             else
@@ -244,14 +245,11 @@ public partial class App : Application
         {
             using (Perf.Measure("popup.open"))
             {
+                var visible = Perf.Measure("popup.visible");
                 var popupVm = Services.GetRequiredService<PopupViewModel>();
                 ConfigurePopupViewModel(popupVm);
                 _popup ??= new PopupOverlay(popupVm);
-                _popup.Left = (SystemParameters.PrimaryScreenWidth - _popup.Width) / 2;
-                _popup.Top = SystemParameters.PrimaryScreenHeight * 0.3;
-                _popup.Show();
-                _popup.Activate();
-                await popupVm.LoadEntriesAsync();
+                await _popup.ShowAtCenterAsync(visible);
             }
         });
     }
@@ -288,10 +286,13 @@ public partial class App : Application
         var applicationTheme = ParseTheme(theme);
         var isDark = applicationTheme == ApplicationTheme.Dark;
 
+        // Accent first: open windows build brushes as the theme swaps, and would keep the old accent.
+        // All shades given explicitly; the one-color overload shifts the brand teal.
+        static System.Windows.Media.Color Hex(string hex)
+            => (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+        var teal = Hex(isDark ? "#2DD4BF" : "#0F766E");
+        ApplicationAccentColorManager.Apply(teal, teal, teal, Hex(isDark ? "#5EEAD4" : "#0D9488"));
         ApplicationThemeManager.Apply(applicationTheme, Wpf.Ui.Controls.WindowBackdropType.None, updateAccent: false);
-        ApplicationAccentColorManager.Apply(
-            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(isDark ? "#2DD4BF" : "#0F766E"),
-            applicationTheme);
         
         var bg = isDark ? "#18181B" : "#F5F5F4";
         var surface = isDark ? "#27272A" : "#FFFFFF";
@@ -306,7 +307,6 @@ public partial class App : Application
         var accent = isDark ? "#2DD4BF" : "#0F766E";
         var accentHover = isDark ? "#5EEAD4" : "#0D9488";
         var danger = isDark ? "#F87171" : "#DC2626";
-        var pin = isDark ? "#EAB308" : "#CA8A04";
         var mutedSurface = isDark ? "#1C1C1F" : "#FAFAF9";
 
         var primBtnBg = isDark ? "#3F3F46" : "#F4F4F5";
@@ -329,7 +329,7 @@ public partial class App : Application
         SetResourceColor("AccentBrush", accent);
         SetResourceColor("AccentHoverBrush", accentHover);
         SetResourceColor("DangerBrush", danger);
-        SetResourceColor("PinBrush", pin);
+        SetResourceColor("PinBrush", isDark ? "#EAB308" : "#CA8A04");
         SetResourceColor("MutedSurfaceBrush", mutedSurface);
 
         SetResourceColor("PrimaryButtonBgBrush", primBtnBg);

@@ -181,12 +181,6 @@ public partial class PopupViewModel : ObservableObject
     private void OpenSettings() => RequestOpenSettings?.Invoke();
 
     [RelayCommand]
-    private void SetTypeFilter(ClipType? type)
-    {
-        ActiveTypeFilter = type;
-    }
-
-    [RelayCommand]
     private void OpenVault() => RequestOpenVault?.Invoke();
 
     public void SelectNext()
