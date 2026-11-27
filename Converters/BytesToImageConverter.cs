@@ -1,27 +1,17 @@
 using System.Globalization;
 using System.Windows.Data;
-using System.Windows.Media.Imaging;
+using Clipber.Services;
 
 namespace Clipber.Converters;
 
-/// <summary>Converts a PNG <see cref="byte[]"/> to a <see cref="BitmapImage"/> for display.</summary>
+/// <summary>Converts image <see cref="byte[]"/> to a bitmap; the parameter is the decode height in pixels.</summary>
 public class BytesToImageConverter : IValueConverter
 {
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is not byte[] bytes || bytes.Length == 0) return null;
-
-        try
-        {
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.StreamSource = new System.IO.MemoryStream(bytes);
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.EndInit();
-            bmp.Freeze();
-            return bmp;
-        }
-        catch { return null; }
+        if (value is not byte[] bytes) return null;
+        var height = int.TryParse(parameter as string, out var h) ? h : 0;
+        return ThumbnailCache.Get(bytes, height);
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

@@ -1,6 +1,7 @@
 <Window x:Class="Clipber.Views.PopupOverlay"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:vm="clr-namespace:Clipber.ViewModels"
         xmlns:conv="clr-namespace:Clipber.Converters"
         xmlns:models="clr-namespace:Clipber.Models"
@@ -284,8 +285,8 @@
                                 </Grid.ColumnDefinitions>
 
                                 <!-- Type icon -->
-                                <TextBlock Grid.Column="0"
-                                           Text="{Binding Type, Converter={StaticResource TypeIcon}}"
+                                <ui:SymbolIcon Grid.Column="0"
+                                           Symbol="{Binding Type, Converter={StaticResource TypeIcon}}"
                                            FontSize="16"
                                            VerticalAlignment="Top"
                                            Margin="0,2,0,0"/>
@@ -293,7 +294,7 @@
                                 <!-- Content area -->
                                 <StackPanel Grid.Column="1" Margin="4,0">
                                     <!-- Image thumbnail -->
-                                    <Image Source="{Binding Thumbnail, Converter={StaticResource BytesToImg}}"
+                                    <Image Source="{Binding Thumbnail, Converter={StaticResource BytesToImg}, ConverterParameter=160}"
                                            MaxHeight="80" MaxWidth="300"
                                            Stretch="Uniform"
                                            HorizontalAlignment="Left"
