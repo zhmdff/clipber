@@ -26,10 +26,20 @@ public partial class App : Application
     private PopupOverlay? _popup;
     private VaultWindow? _vault;
     private DispatcherTimer? _retentionTimer;
+    private SingleInstance? _instance;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Before logging starts: a second copy must not create its own log file.
+        _instance = new SingleInstance(@"Local\Clipber.SingleInstance");
+        if (!_instance.IsFirst)
+        {
+            _instance.SignalFirst();
+            Shutdown();
+            return;
+        }
 
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var dir = Path.Combine(appData, "ClipboardVault");
@@ -108,6 +118,13 @@ public partial class App : Application
 
         BuildTrayIcon();
         UpdateTrayToolTip(await storage.GetSettingAsync("HotkeyDisplay") ?? "Win+Shift+V");
+
+        _instance.OnSecondLaunch(() => Dispatcher.InvokeAsync(() => RunLogged("second-launch", () =>
+        {
+            Log.Information("Launched again: opening vault");
+            ShowVault();
+            return Task.CompletedTask;
+        })));
 
         _clipMonitor = new ClipboardMonitor(Services.GetRequiredService<IStorageService>());
         await _clipMonitor.StartAsync();
@@ -323,6 +340,7 @@ public partial class App : Application
         _trayIcon?.Dispose();
         _clipMonitor?.Dispose();
         _hotkeyService?.Dispose();
+        _instance?.Dispose();
         Log.CloseAndFlush();
         base.OnExit(e);
     }
