@@ -17,8 +17,8 @@ public partial class VaultWindow : Window
         InitializeComponent();
         _vm = vm;
         DataContext = _vm;
-        _vm.Confirm = (title, msg) =>
-            MessageBox.Show(msg, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        _vm.Confirm = (title, msg) => Task.FromResult(
+            MessageBox.Show(msg, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes);
         _vm.RequestCopyAndPaste = PerformCopyAndPaste;
         Loaded += async (_, _) =>
         {
@@ -84,19 +84,17 @@ public partial class VaultWindow : Window
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
-        if (IsInEditableControl(e))
+        if (!_vm.CanHandleListKeys || IsInEditableControl(e))
             return;
 
         if (e.Key == Key.Delete)
         {
-            if (!_vm.Rows.Any(r => r.IsSelected) && _vm.SelectedRow is not null)
-                _vm.SelectedRow.IsSelected = true;
-
-            if (_vm.DeleteSelectedCommand.CanExecute(null))
-            {
+            // Checked rows win; otherwise the highlighted row, without ticking it.
+            if (_vm.HasChecked)
                 _vm.DeleteSelectedCommand.Execute(null);
-                e.Handled = true;
-            }
+            else
+                _vm.DeleteRowCommand.Execute(_vm.SelectedRow);
+            e.Handled = true;
         }
         else if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {

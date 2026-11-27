@@ -1,11 +1,18 @@
 using System.Collections.ObjectModel;
-using System.Windows;
+using System.ComponentModel;
 using Clipber.Models;
 using Clipber.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Serilog;
 
 namespace Clipber.ViewModels;
+
+public enum VaultEmptyState { None, NothingYet, NoMatches }
+
+public enum FilterKind { Mode, CaseSensitive, Pinned, Source, SourceText, Tag, From, To }
+
+public record FilterChip(string Label, FilterKind Kind, string? Value = null);
 
 public partial class VaultViewModel : ObservableObject
 {
@@ -52,8 +59,32 @@ public partial class VaultViewModel : ObservableObject
     [ObservableProperty] private bool _showSettings;
     [ObservableProperty] private bool _allSourcesSelected = true;
 
-    public Func<string, string, bool>? Confirm { get; set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasChecked))] private int _selectedCount;
+    [ObservableProperty] private int _activeFilterCount;
+    [ObservableProperty] private bool _isFilterPanelOpen;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowPreview))] private bool _isNarrow;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowPreview))] private bool _isPreviewOpen;
+    [ObservableProperty] private VaultEmptyState _emptyState;
+
+    public ObservableCollection<FilterChip> ActiveFilterChips { get; } = new();
+    public bool HasChecked => SelectedCount > 0;
+    public bool ShowList => !IsNarrow || !IsPreviewOpen;
+    public bool ShowPreview => !IsNarrow || IsPreviewOpen;
+    public bool CanHandleListKeys => !ShowSettings;
+
+    public Func<string, string, Task<bool>>? Confirm { get; set; }
     public Action? RequestCopyAndPaste { get; set; }
+
+    partial void OnIsNarrowChanged(bool value)
+    {
+        if (!value) IsPreviewOpen = false;
+    }
+
+    [RelayCommand]
+    private void OpenPreview() => IsPreviewOpen = true;
+
+    [RelayCommand]
+    private void ClosePreview() => IsPreviewOpen = false;
 
     [RelayCommand]
     private void OpenSettings() => ShowSettings = true;
@@ -66,6 +97,15 @@ public partial class VaultViewModel : ObservableObject
         _storage = storage;
         _search = search;
         _export = export;
+        Rows.CollectionChanged += (_, _) => UpdateSelectedCount();
+    }
+
+    private void UpdateSelectedCount() => SelectedCount = Rows.Count(r => r.IsSelected);
+
+    private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ClipRowViewModel.IsSelected))
+            UpdateSelectedCount();
     }
 
     private SearchQuery BuildQuery(int page)
@@ -118,22 +158,21 @@ public partial class VaultViewModel : ObservableObject
     partial void OnSelectedRowChanged(ClipRowViewModel? value)
     {
         if (value?.Entry is { Type: ClipType.Image, ImageData: null } entry)
+            _ = LoadImageAsync(entry);
+    }
+
+    private async Task LoadImageAsync(ClipEntry entry)
+    {
+        try
         {
-            _ = Task.Run(async () =>
-            {
-                var bytes = await _storage.GetImageDataAsync(entry.Id);
-                if (bytes != null)
-                {
-                    await Application.Current.Dispatcher.InvokeAsync(() =>
-                    {
-                        if (SelectedRow?.Entry.Id == entry.Id)
-                        {
-                            entry.ImageData = bytes;
-                            OnPropertyChanged(nameof(SelectedRow));
-                        }
-                    });
-                }
-            });
+            // Off the UI thread; the entry raises PropertyChanged so the preview updates.
+            var bytes = await Task.Run(() => _storage.GetImageDataAsync(entry.Id));
+            if (bytes != null)
+                entry.ImageData = bytes;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Image preview load failed");
         }
     }
 
@@ -146,16 +185,70 @@ public partial class VaultViewModel : ObservableObject
 
     private void ScheduleSearch()
     {
+        RebuildFilterChips();
         _searchCts.Cancel();
         _searchCts = new CancellationTokenSource();
         CancelLoadOperations();
-        var token = _searchCts.Token;
+        _ = DebounceAsync(_searchCts.Token);
+    }
 
-        _ = Task.Delay(200, token).ContinueWith(async t =>
+    private async Task DebounceAsync(CancellationToken token)
+    {
+        try { await Task.Delay(200, token); }
+        catch (OperationCanceledException) { return; }
+        await ReloadAsync();
+    }
+
+    private void RebuildFilterChips()
+    {
+        ActiveFilterChips.Clear();
+        if (SearchMode != SearchMode.Contains)
+            ActiveFilterChips.Add(new($"Mode: {SearchMode}", FilterKind.Mode));
+        if (CaseSensitive)
+            ActiveFilterChips.Add(new("Case sensitive", FilterKind.CaseSensitive));
+        if (PinnedOnly)
+            ActiveFilterChips.Add(new("Pinned only", FilterKind.Pinned));
+        foreach (var source in SourceChips.Where(c => c.IsSelected))
+            ActiveFilterChips.Add(new($"Source: {source.Name}", FilterKind.Source, source.Name));
+        if (!string.IsNullOrWhiteSpace(SourceFilterText))
+            ActiveFilterChips.Add(new($"Source contains: {SourceFilterText.Trim()}", FilterKind.SourceText));
+        if (!string.IsNullOrWhiteSpace(SelectedTag) && SelectedTag != AllTagsLabel)
+            ActiveFilterChips.Add(new($"Tag: {SelectedTag}", FilterKind.Tag));
+        if (FromDate is { } from)
+            ActiveFilterChips.Add(new($"From: {from:d}", FilterKind.From));
+        if (ToDate is { } to)
+            ActiveFilterChips.Add(new($"To: {to:d}", FilterKind.To));
+
+        ActiveFilterCount = ActiveFilterChips.Select(c => c.Kind).Distinct().Count();
+    }
+
+    [RelayCommand]
+    private void RemoveFilter(FilterChip? chip)
+    {
+        switch (chip?.Kind)
         {
-            if (t.IsCanceled) return;
-            await Application.Current.Dispatcher.InvokeAsync(() => _ = ReloadAsync());
-        }, TaskScheduler.Default);
+            case FilterKind.Mode: SearchMode = SearchMode.Contains; break;
+            case FilterKind.CaseSensitive: CaseSensitive = false; break;
+            case FilterKind.Pinned: PinnedOnly = false; break;
+            case FilterKind.Source: ToggleSourceFilter(chip.Value); break;
+            case FilterKind.SourceText: SourceFilterText = ""; break;
+            case FilterKind.Tag: SelectedTag = null; break;
+            case FilterKind.From: FromDate = null; break;
+            case FilterKind.To: ToDate = null; break;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearAllFilters()
+    {
+        SearchMode = SearchMode.Contains;
+        CaseSensitive = false;
+        PinnedOnly = false;
+        SourceFilterText = "";
+        SelectedTag = null;
+        FromDate = null;
+        ToDate = null;
+        ClearSourceFilters();
     }
 
     public async Task ReloadAsync()
@@ -256,6 +349,7 @@ public partial class VaultViewModel : ObservableObject
     private ClipRowViewModel CreateRow(ClipEntry entry, SearchQuery query)
     {
         var row = new ClipRowViewModel(entry);
+        row.PropertyChanged += OnRowPropertyChanged;
         row.ApplyHighlights(entry.TextContent, _search.FindMatches(entry.TextContent, query));
         return row;
     }
@@ -294,6 +388,13 @@ public partial class VaultViewModel : ObservableObject
         CanGoPrevious = CurrentPage > 1;
         CanGoNext = CurrentPage < TotalPages;
         ShowPager = TotalPages > 1;
+
+        EmptyState = Rows.Count > 0 ? VaultEmptyState.None
+            : keepStatus || ActiveFilterCount > 0 || ActiveTypeFilter is not null || !string.IsNullOrWhiteSpace(SearchText)
+                ? VaultEmptyState.NoMatches
+                : VaultEmptyState.NothingYet;
+        if (Rows.Count == 0)
+            IsPreviewOpen = false;
 
         if (!keepStatus)
         {
@@ -364,28 +465,48 @@ public partial class VaultViewModel : ObservableObject
         => Rows.FirstOrDefault(r => r.IsSelected)?.Entry ?? SelectedRow?.Entry;
 
     [RelayCommand]
-    private async Task CopyAsync()
+    private Task CopyAsync() => CopyEntryAsync(GetCopyTarget());
+
+    [RelayCommand]
+    private Task CopyRowAsync(ClipRowViewModel? row) => CopyEntryAsync(row?.Entry);
+
+    [RelayCommand]
+    private Task CopyAndPasteAsync() => CopyEntryAndPasteAsync(GetCopyTarget());
+
+    [RelayCommand]
+    private Task CopyAndPasteRowAsync(ClipRowViewModel? row) => CopyEntryAndPasteAsync(row?.Entry);
+
+    private async Task<bool> CopyEntryAsync(ClipEntry? entry)
     {
-        var entry = GetCopyTarget();
-        if (entry is null) return;
+        if (entry is null) return false;
 
         if (entry.Type == ClipType.Image && entry.ImageData == null)
             entry.ImageData = await _storage.GetImageDataAsync(entry.Id);
 
         ClipboardWriteHelper.Copy(entry);
+        return true;
+    }
+
+    private async Task CopyEntryAndPasteAsync(ClipEntry? entry)
+    {
+        if (await CopyEntryAsync(entry))
+            RequestCopyAndPaste?.Invoke();
     }
 
     [RelayCommand]
-    private async Task CopyAndPasteAsync()
+    private async Task TogglePinRowAsync(ClipRowViewModel? row)
     {
-        var entry = GetCopyTarget();
-        if (entry is null) return;
+        if (row is null) return;
+        var pinned = !row.IsPinned;
+        await _storage.PinAsync(row.Entry.Id, pinned);
+        row.IsPinned = pinned;
+    }
 
-        if (entry.Type == ClipType.Image && entry.ImageData == null)
-            entry.ImageData = await _storage.GetImageDataAsync(entry.Id);
-
-        ClipboardWriteHelper.Copy(entry);
-        RequestCopyAndPaste?.Invoke();
+    [RelayCommand]
+    private async Task DeleteRowAsync(ClipRowViewModel? row)
+    {
+        if (row is not null)
+            await DeleteRowsAsync(new[] { row });
     }
 
     [RelayCommand]
@@ -406,25 +527,31 @@ public partial class VaultViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task DeleteSelected()
+    private Task DeleteSelected() => DeleteRowsAsync(Rows.Where(r => r.IsSelected).ToList());
+
+    private async Task DeleteRowsAsync(IReadOnlyList<ClipRowViewModel> targets)
     {
-        var selected = Rows.Where(r => r.IsSelected).ToList();
-        if (selected.Count == 0) return;
+        if (targets.Count == 0) return;
 
-        var message = selected.Count == 1
+        var message = targets.Count == 1
             ? "Delete this clip? This cannot be undone."
-            : $"Delete {selected.Count} clips? This cannot be undone.";
+            : $"Delete {targets.Count} clips? This cannot be undone.";
 
-        if (Confirm?.Invoke("ClipboardVault", message) != true)
+        // Capture ids first: the list can reload while the dialog is open.
+        var ids = targets.Select(r => r.Entry.Id).ToHashSet();
+        if (Confirm is null || !await Confirm("Clipber", message))
             return;
 
-        var ids = selected.Select(r => r.Entry.Id).ToList();
         await _storage.DeleteManyAsync(ids);
 
-        foreach (var row in selected)
+        var previousIndex = SelectedRow is null ? -1 : Rows.IndexOf(SelectedRow);
+        var selectedRemoved = SelectedRow is not null && ids.Contains(SelectedRow.Entry.Id);
+        foreach (var row in Rows.Where(r => ids.Contains(r.Entry.Id)).ToList())
             Rows.Remove(row);
+        if (selectedRemoved)
+            SelectedRow = Rows.Count == 0 ? null : Rows[Math.Clamp(previousIndex, 0, Rows.Count - 1)];
 
-        TotalCount = Math.Max(0, TotalCount - selected.Count);
+        TotalCount = Math.Max(0, TotalCount - ids.Count);
         UpdatePagerState();
 
         if (Rows.Count == 0 && TotalCount > 0)
@@ -556,6 +683,7 @@ public partial class VaultViewModel : ObservableObject
         foreach (var chip in SourceChips.Where(c => c.IsSelected))
             SelectedSourceChips.Add(chip);
 
+        RebuildFilterChips();
         HasSelectedSources = SelectedSourceChips.Count > 0;
         AllSourcesSelected = !HasSelectedSources;
         SourceDropdownLabel = SelectedSourceChips.Count switch
